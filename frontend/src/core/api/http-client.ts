@@ -91,3 +91,23 @@ export async function putJson<TResponse, TBody>(
 
   return data as TResponse;
 }
+
+export async function deleteRequest(path: string): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    method: "DELETE",
+    headers: {
+      ...getAuthHeaders(),
+    },
+    credentials: "include",
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    const message =
+      data?.message ||
+      data?.detail ||
+      `Xóa bài viết thất bại (mã ${res.status}). Vui lòng thử lại.`;
+    throw new ApiError(message, res.status);
+  }
+}

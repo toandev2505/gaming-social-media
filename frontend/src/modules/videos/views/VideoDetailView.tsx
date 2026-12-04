@@ -1,21 +1,19 @@
 // frontend/src/modules/videos/views/VideoDetailView.tsx
 "use client";
 
-import { FormEvent } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
   Coins,
   UserPlus,
   Check,
-  Share2,
   Play,
-  MessageSquare,
   Film,
   Home,
   Radio,
   Gamepad2,
 } from "lucide-react";
+import { InteractionPanel } from "@/modules/interactions/views/InteractionPanel";
 import { useVideoDetailViewModel } from "../viewmodels/useVideoDetailViewModel";
 
 interface VideoDetailViewProps {
@@ -24,10 +22,7 @@ interface VideoDetailViewProps {
 
 export function VideoDetailView({ videoId }: VideoDetailViewProps) {
   const vm = useVideoDetailViewModel(videoId);
-
-  const onSubmitComment = (e: FormEvent<HTMLFormElement>) => {
-    vm.handleAddComment(e);
-  };
+  const combinedError = vm.errorMessage || vm.interactions.errorMessage;
 
   return (
     <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col">
@@ -105,7 +100,7 @@ export function VideoDetailView({ videoId }: VideoDetailViewProps) {
 
         {/* Main Watch Content */}
         <main className="flex-1 max-w-[1440px] w-full mx-auto p-4 lg:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left Column: Player + Meta + Info Cards + Comments */}
+          {/* Left Column: Player + Meta + Info Cards + InteractionPanel */}
           <div className="lg:col-span-8 space-y-5">
             {vm.loading && (
               <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-8 text-sm text-zinc-400">
@@ -113,9 +108,9 @@ export function VideoDetailView({ videoId }: VideoDetailViewProps) {
               </div>
             )}
 
-            {!vm.loading && vm.errorMessage && (
+            {!vm.loading && combinedError && (
               <div className="rounded-2xl border border-red-800/70 bg-red-950/60 p-6 space-y-3 text-sm text-red-300">
-                <p>{vm.errorMessage}</p>
+                <p>{combinedError}</p>
                 <button
                   type="button"
                   onClick={vm.retry}
@@ -123,6 +118,12 @@ export function VideoDetailView({ videoId }: VideoDetailViewProps) {
                 >
                   Thử lại
                 </button>
+              </div>
+            )}
+
+            {vm.interactions.feedbackMessage && (
+              <div className="rounded-xl border border-[#b8f53b]/30 bg-[#b8f53b]/10 px-4 py-2.5 text-xs text-[#b8f53b]">
+                {vm.interactions.feedbackMessage}
               </div>
             )}
 
@@ -185,15 +186,6 @@ export function VideoDetailView({ videoId }: VideoDetailViewProps) {
                         )}
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={vm.copyShareLink}
-                        className="h-9 px-3.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-medium text-zinc-200 inline-flex items-center gap-1.5 transition cursor-pointer"
-                      >
-                        <Share2 className="w-3.5 h-3.5" />
-                        <span>{vm.copiedLink ? "Đã sao chép link" : "Chia sẻ"}</span>
-                      </button>
-
                       <span className="h-9 px-3 rounded-lg bg-zinc-950 border border-zinc-800/80 text-xs text-zinc-400 inline-flex items-center gap-1.5">
                         <Coins className="w-3.5 h-3.5 text-[#b8f53b]" />
                         <span>Ủng hộ creator</span>
@@ -233,56 +225,20 @@ export function VideoDetailView({ videoId }: VideoDetailViewProps) {
                   </div>
                 </div>
 
-                {/* Comments Section */}
-                <section className="rounded-2xl border border-zinc-800/80 bg-zinc-950 p-5 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <MessageSquare className="w-4 h-4 text-[#b8f53b]" />
-                      <h2 className="text-sm font-bold text-white">
-                        Bình luận ({vm.comments.length})
-                      </h2>
-                    </div>
-                    <span className="text-[11px] text-zinc-500">Thảo luận cộng đồng</span>
-                  </div>
-
-                  <form onSubmit={onSubmitComment} className="space-y-2.5">
-                    <textarea
-                      rows={2}
-                      value={vm.commentInput}
-                      onChange={(e) => vm.setCommentInput(e.target.value)}
-                      placeholder="Viết bình luận của bạn về video này..."
-                      className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#b8f53b]"
+                {/* Shared Interaction Module (Like, Comment CRUD, Share) */}
+                {vm.numericVideoId != null && (
+                  <section className="rounded-2xl border border-zinc-800/80 bg-zinc-950 px-5 pb-5 pt-2">
+                    <InteractionPanel
+                      targetId={vm.numericVideoId}
+                      vm={vm.interactions}
+                      shareUrl={
+                        typeof window !== "undefined"
+                          ? window.location.href
+                          : undefined
+                      }
                     />
-
-                    {vm.commentError && (
-                      <p className="text-xs text-red-400">{vm.commentError}</p>
-                    )}
-
-                    <div className="flex justify-end">
-                      <button
-                        type="submit"
-                        className="h-9 px-4 rounded-lg bg-[#b8f53b] hover:bg-[#c6ff4d] text-zinc-950 font-semibold text-xs transition cursor-pointer"
-                      >
-                        Gửi bình luận
-                      </button>
-                    </div>
-                  </form>
-
-                  <div className="space-y-3 pt-2 border-t border-zinc-900">
-                    {vm.comments.map((cmt) => (
-                      <div
-                        key={cmt.id}
-                        className="p-3 rounded-xl bg-zinc-900/60 border border-zinc-800/60 space-y-1"
-                      >
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-semibold text-zinc-200">{cmt.author}</span>
-                          <span className="text-zinc-500">{cmt.createdAtText}</span>
-                        </div>
-                        <p className="text-xs text-zinc-300 leading-relaxed">{cmt.content}</p>
-                      </div>
-                    ))}
-                  </div>
-                </section>
+                  </section>
+                )}
               </>
             )}
           </div>
