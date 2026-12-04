@@ -29,6 +29,7 @@ public class VideoServiceImpl implements VideoService {
     @Override
     @Transactional
     public VideoResponse uploadVideo(UploadVideoRequest request) {
+
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         CustomUserDetails currentUser = (auth != null && auth.getPrincipal() instanceof CustomUserDetails user)
                 ? user

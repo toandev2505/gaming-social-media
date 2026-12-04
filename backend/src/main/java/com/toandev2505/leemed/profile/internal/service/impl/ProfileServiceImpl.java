@@ -1,10 +1,10 @@
 package com.toandev2505.leemed.profile.internal.service.impl;
 
 import com.toandev2505.leemed.category.entity.GameCategory;
+import com.toandev2505.leemed.category.internal.repository.GameCategoryRepository;
 import com.toandev2505.leemed.profile.dto.ProfileResponse;
 import com.toandev2505.leemed.profile.dto.UpdateProfileRequest;
 import com.toandev2505.leemed.profile.entity.Profile;
-import com.toandev2505.leemed.profile.internal.repository.GameCategoryRepository;
 import com.toandev2505.leemed.profile.internal.repository.ProfileRepository;
 import com.toandev2505.leemed.profile.internal.service.ProfileService;
 import com.toandev2505.leemed.profile.mapper.ProfileMapper;
