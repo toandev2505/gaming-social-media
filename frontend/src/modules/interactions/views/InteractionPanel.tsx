@@ -1,0 +1,221 @@
+"use client";
+
+import {
+  Flag,
+  Heart,
+  MessageCircle,
+  Pencil,
+  Send,
+  Share2,
+  Trash2,
+} from "lucide-react";
+import { useTargetInteractionsViewModel } from "../viewmodels/useTargetInteractionsViewModel";
+
+interface InteractionPanelProps {
+  targetId: number;
+  vm: ReturnType<typeof useTargetInteractionsViewModel>;
+  initialLikes?: number;
+  initialComments?: number;
+  initialShares?: number;
+  shareUrl?: string;
+}
+
+export function InteractionPanel({
+  targetId,
+  vm,
+  initialLikes = 0,
+  initialComments = 0,
+  initialShares = 0,
+  shareUrl,
+}: InteractionPanelProps) {
+  const summary = vm.summaries[targetId] ?? {
+    likesCount: initialLikes,
+    commentsCount: initialComments,
+    sharesCount: initialShares,
+    isLiked: false,
+  };
+  const commentsOpen = Boolean(vm.openCommentsMap[targetId]);
+  const comments = vm.commentsMap[targetId] ?? [];
+  const loadingComments = Boolean(vm.loadingCommentsMap[targetId]);
+
+  return (
+    <div className="pt-3 border-t border-zinc-900 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[11px] text-zinc-400">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <button
+            type="button"
+            disabled={Boolean(vm.likingMap[targetId])}
+            onClick={() => vm.toggleLike(targetId)}
+            className={`inline-flex items-center gap-1 whitespace-nowrap transition cursor-pointer ${
+              summary.isLiked
+                ? "text-[#b8f53b] font-semibold"
+                : "hover:text-white"
+            }`}
+          >
+            <Heart
+              className={`w-3.5 h-3.5 shrink-0 ${
+                summary.isLiked ? "fill-[#b8f53b] text-[#b8f53b]" : ""
+              }`}
+            />
+            <span>Thích</span>
+            <span>·</span>
+            <span>{summary.likesCount}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => vm.toggleComments(targetId)}
+            className={`inline-flex items-center gap-1 whitespace-nowrap transition cursor-pointer ${
+              commentsOpen ? "text-white font-medium" : "hover:text-white"
+            }`}
+          >
+            <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+            <span>Bình luận</span>
+            <span>·</span>
+            <span>{summary.commentsCount}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={Boolean(vm.sharingMap[targetId])}
+            onClick={() => vm.shareTarget(targetId, shareUrl)}
+            className="inline-flex items-center gap-1 whitespace-nowrap hover:text-white transition cursor-pointer"
+          >
+            <Share2 className="w-3.5 h-3.5 shrink-0" />
+            <span>Chia sẻ</span>
+            <span>·</span>
+            <span>{summary.sharesCount}</span>
+          </button>
+        </div>
+
+        <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-zinc-500 hover:text-zinc-300">
+          <Flag className="w-3 h-3 shrink-0" />
+          <span>Báo cáo</span>
+        </span>
+      </div>
+
+      {commentsOpen && (
+        <div className="pt-3 border-t border-zinc-900/80 space-y-3">
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={vm.commentInputs[targetId] ?? ""}
+              onChange={(e) => vm.setCommentInput(targetId, e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  vm.addComment(targetId);
+                }
+              }}
+              placeholder="Viết bình luận của bạn..."
+              className="flex-1 h-8 rounded-lg border border-zinc-800 bg-zinc-900 px-3 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-[#b8f53b]"
+            />
+            <button
+              type="button"
+              disabled={Boolean(vm.submittingCommentMap[targetId])}
+              onClick={() => vm.addComment(targetId)}
+              className="h-8 px-3 rounded-lg bg-[#b8f53b] hover:bg-[#c6ff4d] text-zinc-950 font-semibold text-xs inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+            >
+              <Send className="w-3 h-3" />
+              <span>Gửi</span>
+            </button>
+          </div>
+
+          {loadingComments ? (
+            <p className="text-[11px] text-zinc-500">Đang tải bình luận...</p>
+          ) : comments.length === 0 ? (
+            <p className="text-[11px] text-zinc-500">
+              Chưa có bình luận nào. Hãy là người đầu tiên bình luận!
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {comments.map((comment) => {
+                const isCommentOwner =
+                  vm.currentUserId != null &&
+                  comment.accountId === vm.currentUserId;
+                const isEditingThis = vm.editingCommentId === comment.id;
+
+                return (
+                  <div
+                    key={comment.id}
+                    className="flex items-start gap-2.5 rounded-xl bg-zinc-900/60 border border-zinc-800/70 p-2.5"
+                  >
+                    <img
+                      src={comment.authorAvatarUrl}
+                      alt={comment.authorName}
+                      className="w-7 h-7 rounded-full bg-zinc-900 border border-zinc-800 object-cover shrink-0"
+                    />
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] font-semibold text-white">
+                            {comment.authorName}
+                          </span>
+                          <span className="text-[10px] text-zinc-500">
+                            {comment.createdAtText}
+                          </span>
+                        </div>
+
+                        {isCommentOwner && !isEditingThis && (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => vm.startEditComment(comment)}
+                              title="Sửa bình luận"
+                              className="p-1 text-zinc-400 hover:text-white cursor-pointer"
+                            >
+                              <Pencil className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => vm.deleteComment(targetId, comment.id)}
+                              title="Xóa bình luận"
+                              className="p-1 text-zinc-400 hover:text-red-400 cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {isEditingThis ? (
+                        <div className="flex items-center gap-2 pt-1">
+                          <input
+                            type="text"
+                            value={vm.editingCommentDraft}
+                            onChange={(e) =>
+                              vm.setEditingCommentDraft(e.target.value)
+                            }
+                            className="flex-1 h-7 rounded border border-zinc-700 bg-zinc-950 px-2.5 text-xs text-white outline-none focus:border-[#b8f53b]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => vm.updateComment(targetId, comment.id)}
+                            className="h-7 px-2.5 rounded bg-[#b8f53b] text-zinc-950 font-semibold text-[11px] cursor-pointer"
+                          >
+                            Lưu
+                          </button>
+                          <button
+                            type="button"
+                            onClick={vm.cancelEditComment}
+                            className="h-7 px-2 rounded bg-zinc-800 text-zinc-300 text-[11px] cursor-pointer"
+                          >
+                            Hủy
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-zinc-300 whitespace-pre-line break-words">
+                          {comment.content}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
