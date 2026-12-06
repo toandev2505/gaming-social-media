@@ -1,0 +1,416 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import {
+  Globe,
+  Languages,
+  Clock,
+  Gamepad2,
+  Link2,
+  UserPlus,
+  Check,
+  Share2,
+  Radio,
+  Settings,
+  CircleDot,
+} from "lucide-react";
+import { Header } from "@/shared/components/layout/Header";
+import { Sidebar } from "@/shared/components/layout/Sidebar";
+import { Footer } from "@/shared/components/layout/Footer";
+
+export interface PublicProfileData {
+  accountId?: number | string;
+  username: string;
+  displayName?: string;
+  role?: string;
+  avatarUrl?: string;
+  bio?: string;
+  socialLinks?: string;
+  country?: string;
+  language?: string;
+  timezone?: string;
+  favoriteGames?: { id: number | string; name: string }[];
+  showFollowingList?: boolean;
+  showOnlineStatus?: boolean;
+  isOnline?: boolean;
+  followersCount?: number;
+  followingCount?: number;
+  followingCreators?: { username: string; displayName?: string; avatarUrl?: string }[];
+  isOwnProfile?: boolean;
+}
+
+interface PublicProfileViewProps {
+  username: string;
+  profile?: PublicProfileData | null;
+  loading?: boolean;
+  errorMessage?: string | null;
+}
+
+function parseSocialLinks(raw?: string): string[] {
+  if (!raw) return [];
+  return raw
+    .split(/[,\n]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+export function PublicProfileView({
+  username,
+  profile,
+  loading = false,
+  errorMessage = null,
+}: PublicProfileViewProps) {
+  const [isFollowing, setIsFollowing] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const handleShare = async () => {
+    if (typeof window === "undefined" || !navigator?.clipboard) return;
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn clipboard
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#09090b] text-[#e7ece4] flex flex-col">
+        <Header />
+        <div className="flex-1 flex">
+          <Sidebar />
+          <main className="flex-1 p-6 lg:p-8">
+            <div className="mx-auto max-w-6xl animate-pulse space-y-6">
+              <div className="h-44 rounded-2xl bg-[#161916]" />
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                <div className="h-80 rounded-2xl bg-[#161916] lg:col-span-8" />
+                <div className="h-80 rounded-2xl bg-[#161916] lg:col-span-4" />
+              </div>
+            </div>
+          </main>
+        </div>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (errorMessage) {
+    return (
+      <div className="min-h-screen bg-[#09090b] text-[#e7ece4] flex flex-col">
+        <Header />
+        <div className="flex-1 flex">
+          <Sidebar />
+          <main className="flex-1 p-6 lg:p-8">
+            <div className="mx-auto max-w-4xl rounded-2xl border border-red-500/30 bg-red-500/10 p-6 text-sm text-red-300">
+              {errorMessage}
+            </div>
+          </main>
+        </div>
+        <Footer />
+      </div>
+    );
+  }
+
+  const displayName = profile?.displayName || profile?.username || username;
+  const handle = profile?.username || username;
+  const role = (profile?.role || "VIEWER").toUpperCase();
+  const isCreator = role === "CREATOR" || role === "ADMIN";
+  const avatarSrc =
+    profile?.avatarUrl ||
+    `https://api.dicebear.com/9.x/avataaars/svg?seed=${encodeURIComponent(handle)}`;
+  const links = parseSocialLinks(profile?.socialLinks);
+  const favoriteGames = profile?.favoriteGames ?? [];
+  const showOnline = Boolean(profile?.showOnlineStatus);
+  const showFollowing = profile?.showFollowingList !== false;
+
+  return (
+    <div className="min-h-screen bg-[#09090b] text-[#e7ece4] flex flex-col">
+      <Header />
+
+      <div className="flex-1 flex">
+        <Sidebar />
+
+        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          <div className="mx-auto max-w-6xl space-y-6">
+            {/* Hero Banner / Identity Card */}
+            <section className="rounded-2xl border border-[#1f241e] bg-[#141714] p-6">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="flex flex-wrap items-center gap-4">
+                  <div className="relative">
+                    <img
+                      src={avatarSrc}
+                      alt={displayName}
+                      className="h-20 w-20 rounded-full border border-[#2b312a] bg-[#1d211c] object-cover"
+                    />
+                    {showOnline && (
+                      <span
+                        title={profile?.isOnline ? "Online" : "Active on LeeMed"}
+                        className="absolute bottom-0.5 right-0.5 flex h-4 w-4 items-center justify-center rounded-full border-2 border-[#141714] bg-[#c7f44a]"
+                      />
+                    )}
+                  </div>
+
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <h1 className="text-2xl font-bold tracking-tight text-white">
+                        {displayName}
+                      </h1>
+                      <span className="rounded-md border border-[#262b25] bg-[#171a17] px-2.5 py-0.5 text-[11px] font-semibold tracking-wider text-[#c7f44a] uppercase">
+                        {role}
+                      </span>
+                      {showOnline && (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-[#2b312a] bg-[#191e18] px-2 py-0.5 text-[11px] text-[#c7f44a]">
+                          <CircleDot className="h-3 w-3" />
+                          {profile?.isOnline === false ? "Away" : "Online"}
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="mt-1 text-xs text-[#8d9689]">
+                      @{handle} · leemed.com/@{handle}
+                    </p>
+
+                    {(profile?.followersCount !== undefined ||
+                      profile?.followingCount !== undefined) && (
+                      <div className="mt-2.5 flex items-center gap-4 text-xs text-[#b5bdb2]">
+                        {profile?.followersCount !== undefined && (
+                          <span>
+                            <strong className="font-semibold text-white">
+                              {profile.followersCount}
+                            </strong>{" "}
+                            Followers
+                          </span>
+                        )}
+                        {profile?.followingCount !== undefined && showFollowing && (
+                          <span>
+                            <strong className="font-semibold text-white">
+                              {profile.followingCount}
+                            </strong>{" "}
+                            Following
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Actions */}
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {profile?.isOwnProfile && (
+                    <Link
+                      href="/profile/settings"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#2b312a] bg-[#1c201b] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#242923]"
+                    >
+                      <Settings className="h-3.5 w-3.5" />
+                      <span>Edit profile</span>
+                    </Link>
+                  )}
+
+                  {isCreator && (
+                    <Link
+                      href="/livestreams"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#3a4a24] bg-[#1e2616] px-3.5 py-2 text-xs font-semibold text-[#c7f44a] hover:bg-[#26311c]"
+                    >
+                      <Radio className="h-3.5 w-3.5" />
+                      <span>Livestreams</span>
+                    </Link>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setIsFollowing((prev) => !prev)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition cursor-pointer ${
+                      isFollowing
+                        ? "border border-[#3a4a24] bg-[#202916] text-[#c7f44a]"
+                        : "bg-[#c7f44a] text-[#101210] hover:bg-[#d4fa66]"
+                    }`}
+                  >
+                    {isFollowing ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" />
+                        <span>Following</span>
+                      </>
+                    ) : (
+                      <>
+                        <UserPlus className="h-3.5 w-3.5" />
+                        <span>Follow</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleShare}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#2b312a] bg-[#1c201b] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#242923] cursor-pointer"
+                  >
+                    <Share2 className="h-3.5 w-3.5" />
+                    <span>{copiedLink ? "Copied" : "Share"}</span>
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            {/* Main 2-column layout */}
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+              {/* Left Column (8 cols) */}
+              <div className="space-y-6 lg:col-span-8">
+                {/* Bio */}
+                <section className="rounded-2xl border border-[#1f241e] bg-[#141714] p-6">
+                  <h2 className="text-lg font-semibold text-white">About</h2>
+                  <p className="mt-3 text-sm leading-relaxed text-[#c6cdc3] whitespace-pre-line">
+                    {profile?.bio || "This user hasn't added a bio yet."}
+                  </p>
+                </section>
+
+                {/* Favorite Games */}
+                <section className="rounded-2xl border border-[#1f241e] bg-[#141714] p-6">
+                  <div className="flex items-center gap-2">
+                    <Gamepad2 className="h-4 w-4 text-[#c7f44a]" />
+                    <h2 className="text-lg font-semibold text-white">
+                      Favorite games
+                    </h2>
+                  </div>
+
+                  {favoriteGames.length > 0 ? (
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      {favoriteGames.map((game) => (
+                        <span
+                          key={game.id}
+                          className="inline-flex items-center rounded-lg border border-[#3a4a24] bg-[#1e2616] px-3 py-1.5 text-xs font-medium text-[#c7f44a]"
+                        >
+                          {game.name}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="mt-3 text-xs text-[#7c8479]">
+                      No favorite games listed yet.
+                    </p>
+                  )}
+                </section>
+
+                {/* Following List (chỉ hiển thị khi showFollowingList bật) */}
+                {showFollowing && (
+                  <section className="rounded-2xl border border-[#1f241e] bg-[#141714] p-6">
+                    <h2 className="text-lg font-semibold text-white">
+                      Following list
+                    </h2>
+
+                    {profile?.followingCreators &&
+                    profile.followingCreators.length > 0 ? (
+                      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        {profile.followingCreators.map((creator) => (
+                          <Link
+                            key={creator.username}
+                            href={`/creators/${creator.username}`}
+                            className="flex items-center gap-3 rounded-xl border border-[#242923] bg-[#0f110f] p-3 hover:border-[#3a4a24] transition"
+                          >
+                            <img
+                              src={
+                                creator.avatarUrl ||
+                                `https://api.dicebear.com/9.x/avataaars/svg?seed=${encodeURIComponent(
+                                  creator.username
+                                )}`
+                              }
+                              alt={creator.displayName || creator.username}
+                              className="h-10 w-10 rounded-full border border-[#2b312a] object-cover"
+                            />
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-semibold text-white">
+                                {creator.displayName || creator.username}
+                              </p>
+                              <p className="truncate text-[11px] text-[#7c8479]">
+                                @{creator.username}
+                              </p>
+                            </div>
+                          </Link>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="mt-3 text-xs text-[#7c8479]">
+                        Following list is visible on this profile.
+                      </p>
+                    )}
+                  </section>
+                )}
+              </div>
+
+              {/* Right Column (4 cols) */}
+              <aside className="space-y-6 lg:col-span-4">
+                {/* Region & Preferences */}
+                <div className="rounded-2xl border border-[#1f241e] bg-[#141714] p-6">
+                  <h3 className="text-base font-semibold text-white">
+                    Profile details
+                  </h3>
+                  <dl className="mt-4 space-y-3 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="inline-flex items-center gap-1.5 text-[#7c8479]">
+                        <Globe className="h-3.5 w-3.5 text-[#9ba397]" />
+                        <span>Country / region</span>
+                      </dt>
+                      <dd className="font-semibold text-white">
+                        {profile?.country || "—"}
+                      </dd>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="inline-flex items-center gap-1.5 text-[#7c8479]">
+                        <Languages className="h-3.5 w-3.5 text-[#9ba397]" />
+                        <span>Language</span>
+                      </dt>
+                      <dd className="font-semibold text-white">
+                        {profile?.language || "—"}
+                      </dd>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="inline-flex items-center gap-1.5 text-[#7c8479]">
+                        <Clock className="h-3.5 w-3.5 text-[#9ba397]" />
+                        <span>Time zone</span>
+                      </dt>
+                      <dd className="font-semibold text-white">
+                        {profile?.timezone || "—"}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+
+                {/* Social Links */}
+                <div className="rounded-2xl border border-[#1f241e] bg-[#141714] p-6">
+                  <h3 className="text-base font-semibold text-white">
+                    Social links
+                  </h3>
+                  {links.length > 0 ? (
+                    <ul className="mt-4 space-y-2.5 text-xs">
+                      {links.map((url) => (
+                        <li key={url}>
+                          <a
+                            href={url.startsWith("http") ? url : `https://${url}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex items-center gap-2 rounded-xl border border-[#242923] bg-[#0f110f] px-3 py-2.5 text-[#c7f44a] hover:border-[#3a4a24] break-all"
+                          >
+                            <Link2 className="h-3.5 w-3.5 shrink-0" />
+                            <span>{url}</span>
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-3 text-xs text-[#7c8479]">
+                      No social links shared yet.
+                    </p>
+                  )}
+                </div>
+              </aside>
+            </div>
+          </div>
+        </main>
+      </div>
+
+      <Footer />
+    </div>
+  );
+}

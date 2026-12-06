@@ -6,6 +6,34 @@ import { getStoredSession } from "@/modules/auth/models/auth.session";
 import { livestreamService } from "../models/livestream.service";
 import { LivestreamHostDetailResponse } from "../models/livestream.types";
 
+type SessionLike = {
+  user?: Record<string, unknown> | null;
+  id?: number | string;
+  accountId?: number | string;
+  userId?: number | string;
+};
+
+function resolveCreatorId(session: SessionLike | null | undefined): number | null {
+  if (!session) return null;
+  const u = session.user ?? null;
+  const candidate =
+    u?.id ??
+    u?.accountId ??
+    u?.userId ??
+    u?.sub ??
+    session.id ??
+    session.accountId ??
+    session.userId ??
+    null;
+
+  if (candidate === null || candidate === undefined || candidate === "") {
+    return null;
+  }
+
+  const numericId = Number(candidate);
+  return Number.isFinite(numericId) && numericId > 0 ? numericId : null;
+}
+
 export function useLivestreamStudioViewModel(initialRoomId?: string) {
   const [room, setRoom] = useState<LivestreamHostDetailResponse | null>(null);
   const [rooms, setRooms] = useState<LivestreamHostDetailResponse[]>([]);
@@ -37,23 +65,50 @@ export function useLivestreamStudioViewModel(initialRoomId?: string) {
       setLoading(true);
       setErrorMessage(null);
 
-      const session = getStoredSession();
-      const rawUser = session.user as { id?: number; accountId?: number } | null;
-      const currentCreatorId = rawUser?.id ?? rawUser?.accountId ?? null;
+      const session = getStoredSession() as SessionLike;
+      const currentCreatorId = resolveCreatorId(session);
 
-      let targetId: number | string | null = initialRoomId || null;
+      let ownRooms: LivestreamHostDetailResponse[] = [];
 
-      if (!targetId && currentCreatorId != null) {
+      if (currentCreatorId != null) {
         const listRes = await livestreamService.getRooms({
           creatorId: currentCreatorId,
           page: 0,
-          size: 12,
+          size: 20,
         });
-        const ownRooms = (listRes.content ?? []) as LivestreamHostDetailResponse[];
-        setRooms(ownRooms);
-        if (ownRooms.length > 0) {
-          targetId = ownRooms[0].id;
+        ownRooms = (listRes.content ?? []) as LivestreamHostDetailResponse[];
+
+        // Fallback nếu lọc theo creatorId trả về rỗng nhưng backend có danh sách phòng theo token hiện tại
+        if (ownRooms.length === 0) {
+          const allRes = await livestreamService.getRooms({
+            page: 0,
+            size: 20,
+          });
+          const allItems = (allRes.content ?? []) as (LivestreamHostDetailResponse & {
+            creatorId?: number | string;
+          })[];
+          ownRooms = allItems.filter(
+            (item) =>
+              item.creatorId !== undefined &&
+              String(item.creatorId) === String(currentCreatorId)
+          );
         }
+      } else {
+        // Nếu không đọc được creatorId từ session, vẫn thử lấy danh sách phòng hiện có
+        const fallbackRes = await livestreamService.getRooms({
+          page: 0,
+          size: 20,
+        });
+        ownRooms = (fallbackRes.content ?? []) as LivestreamHostDetailResponse[];
+      }
+
+      setRooms(ownRooms);
+
+      let targetId: number | string | null = initialRoomId || null;
+
+      if (!targetId && ownRooms.length > 0) {
+        const activeLiveRoom = ownRooms.find((r) => r.status === "LIVE");
+        targetId = activeLiveRoom ? activeLiveRoom.id : ownRooms[0].id;
       }
 
       if (targetId != null) {
@@ -77,7 +132,7 @@ export function useLivestreamStudioViewModel(initialRoomId?: string) {
     loadHostRoom();
   }, [loadHostRoom]);
 
-  const selectRoomById = async (roomId: number) => {
+  const selectRoomById = async (roomId: number | string) => {
     try {
       setLoading(true);
       setErrorMessage(null);
@@ -172,16 +227,27 @@ export function useLivestreamStudioViewModel(initialRoomId?: string) {
     }
   };
 
-  const handleEndLive = async () => {
-    if (!room) return;
+  const handleEndLiveById = async (targetRoomId: number | string) => {
     try {
       setSwitchingState(true);
       setErrorMessage(null);
       setFeedbackMessage(null);
-      const updated = await livestreamService.endLive(room.id, vodUrl);
-      applyRoomToForm(updated);
-      setRooms((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
-      setFeedbackMessage("Đã kết thúc phiên phát sóng.");
+
+      const isCurrentRoom = room && String(room.id) === String(targetRoomId);
+      const updated = await livestreamService.endLive(
+        targetRoomId,
+        isCurrentRoom ? vodUrl : undefined
+      );
+
+      setRooms((prev) =>
+        prev.map((item) => (String(item.id) === String(updated.id) ? updated : item))
+      );
+
+      if (isCurrentRoom) {
+        applyRoomToForm(updated);
+      }
+
+      setFeedbackMessage(`Đã kết thúc phiên phát sóng của phòng #${updated.id}.`);
     } catch (err) {
       if (err instanceof ApiError) {
         setErrorMessage(err.message);
@@ -191,6 +257,11 @@ export function useLivestreamStudioViewModel(initialRoomId?: string) {
     } finally {
       setSwitchingState(false);
     }
+  };
+
+  const handleEndLive = async () => {
+    if (!room) return;
+    await handleEndLiveById(room.id);
   };
 
   const copyToClipboard = async (value: string, field: "key" | "rtmp") => {
@@ -229,6 +300,7 @@ export function useLivestreamStudioViewModel(initialRoomId?: string) {
     saveRoomSettings,
     handleStartLive,
     handleEndLive,
+    handleEndLiveById,
     refresh: loadHostRoom,
   };
 }

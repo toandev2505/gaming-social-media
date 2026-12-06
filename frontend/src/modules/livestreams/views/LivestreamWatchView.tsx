@@ -1,18 +1,12 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Hls from "hls.js";
-import {
-  Radio,
-  Share2,
-  UserPlus,
-  Check,
-  Home,
-  Film,
-  MessageSquare,
-  Tv,
-} from "lucide-react";
+import { Radio, Share2, UserPlus, Check } from "lucide-react";
+import { Header } from "@/shared/components/layout/Header";
+import { Sidebar } from "@/shared/components/layout/Sidebar";
+import { Footer } from "@/shared/components/layout/Footer";
 import { LivestreamStatus } from "../models/livestream.types";
 import { useLivestreamWatchViewModel } from "../viewmodels/useLivestreamWatchViewModel";
 
@@ -64,6 +58,7 @@ function HlsVideoPlayer({
 export function LivestreamWatchView({ roomId }: LivestreamWatchViewProps) {
   const vm = useLivestreamWatchViewModel(roomId);
   const room = vm.currentRoom;
+  const [searchKeyword, setSearchKeyword] = useState("");
 
   const statusLabel: Record<LivestreamStatus, string> = {
     LIVE: "ĐANG PHÁT TRỰC TIẾP",
@@ -84,64 +79,33 @@ export function LivestreamWatchView({ roomId }: LivestreamWatchViewProps) {
       ? `${hlsBaseUrl}/live/${roomWithStream.streamKey}/index.m3u8`
       : null);
 
+  const filteredRooms = vm.rooms.filter((item) => {
+    const q = searchKeyword.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      item.title.toLowerCase().includes(q) ||
+      (item.creatorName || "").toLowerCase().includes(q)
+    );
+  });
+
   return (
     <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col">
-      {/* Header */}
-      <header className="h-14 px-4 lg:px-6 border-b border-zinc-900 bg-[#09090b]/95 sticky top-0 z-30 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <Link href="/" className="flex items-center gap-2 font-bold text-base text-white">
-            <span className="inline-flex h-6 w-6 items-center justify-center rounded bg-[#b8f53b] text-black text-xs font-extrabold">
-              L
-            </span>
-            <span>LeeMed</span>
-          </Link>
-          <Link
-            href="/livestreams"
-            className="text-xs text-zinc-400 hover:text-[#b8f53b] transition"
-          >
-            Livestreams
-          </Link>
-        </div>
-
-        <div className="flex items-center gap-2.5">
+      <Header
+        searchValue={searchKeyword}
+        onSearchChange={setSearchKeyword}
+        rightActions={
           <Link
             href="/livestreams/studio"
-            className="h-9 px-3.5 rounded-lg bg-[#b8f53b] hover:bg-[#c6ff4d] text-zinc-950 font-semibold text-xs inline-flex items-center gap-1.5"
+            className="h-9 px-3.5 rounded-lg bg-[#b8f53b] hover:bg-[#c6ff4d] text-zinc-950 font-semibold text-xs inline-flex items-center gap-1.5 transition"
           >
             <Radio className="w-3.5 h-3.5" />
             <span>Vào Studio</span>
           </Link>
-          <Link
-            href="/login"
-            className="h-9 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs text-zinc-200 inline-flex items-center"
-          >
-            Tài khoản
-          </Link>
-        </div>
-      </header>
+        }
+      />
 
       <div className="flex-1 flex">
-        {/* Left Sidebar */}
-        <aside className="hidden md:flex w-56 shrink-0 flex-col justify-between border-r border-zinc-900 bg-zinc-950/60 p-3">
-          <nav className="space-y-1 text-xs">
-            <Link href="/" className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900">
-              <Home className="w-4 h-4" />
-              <span>Trang chủ</span>
-            </Link>
-            <Link href="/videos" className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900">
-              <Film className="w-4 h-4" />
-              <span>Video</span>
-            </Link>
-            <Link href="/posts" className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900">
-              <MessageSquare className="w-4 h-4" />
-              <span>Bài viết</span>
-            </Link>
-            <Link href="/livestreams" className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg bg-zinc-900 text-[#b8f53b] font-medium border border-zinc-800/80">
-              <Tv className="w-4 h-4" />
-              <span>Livestreams</span>
-            </Link>
-          </nav>
-        </aside>
+        <Sidebar />
 
         {/* Main Content */}
         <main className="flex-1 p-4 lg:p-6 grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
@@ -280,11 +244,11 @@ export function LivestreamWatchView({ roomId }: LivestreamWatchViewProps) {
             )}
 
             {/* Danh sách các phòng khác */}
-            {vm.rooms.length > 0 && (
+            {filteredRooms.length > 0 && (
               <section className="space-y-3 pt-2">
                 <h2 className="text-sm font-bold text-white">Danh sách phòng</h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {vm.rooms.map((item) => (
+                  {filteredRooms.map((item) => (
                     <Link
                       key={item.id}
                       href={`/livestreams/${item.id}`}
@@ -344,6 +308,8 @@ export function LivestreamWatchView({ roomId }: LivestreamWatchViewProps) {
           </aside>
         </main>
       </div>
+
+      <Footer />
     </div>
   );
 }
