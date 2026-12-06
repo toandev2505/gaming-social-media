@@ -49,6 +49,8 @@ public class SecurityConfig {
                                 "/api/v1/interactions/comments").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/livestreams", "/api/v1/livestreams/{roomId:[0-9]+}").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/game-categories", "/api/v1/game-categories/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/profiles/username/**",
+                                "/api/v1/profiles/{accountId}").permitAll()
 
                         // 2. Admin-only endpoints
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")

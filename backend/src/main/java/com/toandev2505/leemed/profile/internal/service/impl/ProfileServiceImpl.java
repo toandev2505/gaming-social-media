@@ -1,5 +1,6 @@
 package com.toandev2505.leemed.profile.internal.service.impl;
 
+import com.toandev2505.leemed.account.internal.repository.AccountRepository;
 import com.toandev2505.leemed.category.entity.GameCategory;
 import com.toandev2505.leemed.category.internal.repository.GameCategoryRepository;
 import com.toandev2505.leemed.profile.dto.ProfileResponse;
@@ -20,22 +21,21 @@ import java.util.List;
 public class ProfileServiceImpl implements ProfileService {
 
     private final ProfileRepository profileRepository;
+    private final AccountRepository accountRepository;
     private final GameCategoryRepository gameCategoryRepository;
     private final ProfileMapper profileMapper;
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public ProfileResponse getMyProfile(Long accountId) {
-        Profile profile = profileRepository.findByAccountId(accountId)
-                .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy hồ sơ người dùng"));
+        Profile profile = getOrCreateProfile(accountId);
         return profileMapper.toResponse(profile);
     }
 
     @Override
     @Transactional
     public ProfileResponse updateMyProfile(Long accountId, UpdateProfileRequest request) {
-        Profile profile = profileRepository.findByAccountId(accountId)
-                .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy hồ sơ người dùng"));
+        Profile profile = getOrCreateProfile(accountId);
 
         profile.setDisplayName(request.getDisplayName().trim());
         profile.setAvatarUrl(request.getAvatarUrl() != null ? request.getAvatarUrl().trim() : null);
@@ -56,5 +56,43 @@ public class ProfileServiceImpl implements ProfileService {
         }
 
         return profileMapper.toResponse(profileRepository.save(profile));
+    }
+
+    @Override
+    public ProfileResponse getProfileByUsername(String username) {
+        if (username == null || username.isBlank()) {
+            throw new IllegalArgumentException("Username không được để trống");
+        }
+
+        Long accountId = accountRepository.findIdByUsernameIgnoreCase(username.trim())
+                .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy tài khoản với username: " + username));
+
+        Profile profile = profileRepository.findByAccountId(accountId)
+                .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy hồ sơ với accountId: " + accountId));
+
+        return profileMapper.toResponse(profile);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ProfileResponse getProfileByAccountId(Long accountId) {
+        if (accountId == null) {
+            throw new IllegalArgumentException("accountId không được để trống");
+        }
+
+        Profile profile = profileRepository.findByAccountId(accountId)
+                .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy hồ sơ người dùng với accountId: " + accountId));
+
+        return profileMapper.toResponse(profile);
+    }
+
+    private Profile getOrCreateProfile(Long accountId) {
+        return profileRepository.findByAccountId(accountId)
+                .orElseGet(() -> profileRepository.save(
+                        Profile.builder()
+                                .accountId(accountId)
+                                .displayName("User #" + accountId)
+                                .build()
+                ));
     }
 }

@@ -31,4 +31,14 @@ public class ProfileController {
     ) {
         return ResponseEntity.ok(profileService.updateMyProfile(currentUser.getId(), request));
     }
+
+    @GetMapping("/username/{username}")
+    public ResponseEntity<ProfileResponse> getProfileByUsername(@PathVariable String username) {
+        return ResponseEntity.ok(profileService.getProfileByUsername(username));
+    }
+
+    @GetMapping("/{accountId}")
+    public ResponseEntity<ProfileResponse> getProfileByAccountId(@PathVariable Long accountId) {
+        return ResponseEntity.ok(profileService.getProfileByAccountId(accountId));
+    }
 }

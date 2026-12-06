@@ -7,4 +7,8 @@ public interface ProfileService {
 
     ProfileResponse getMyProfile(Long accountId);
     ProfileResponse updateMyProfile(Long accountId, UpdateProfileRequest request);
+
+    ProfileResponse getProfileByUsername(String username);
+
+    ProfileResponse getProfileByAccountId(Long accountId);
 }
