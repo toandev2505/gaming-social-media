@@ -1,18 +1,9 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
 import {
-  Home,
-  Film,
-  MessageSquare,
-  Radio,
-  Gamepad2,
-  Tag,
-  Wallet,
-  Settings,
-  Search,
   Plus,
   Pencil,
   Trash2,
@@ -23,45 +14,69 @@ import {
   LogIn,
 } from "lucide-react";
 import { InteractionPanel } from "@/modules/interactions/views/InteractionPanel";
+import { Header } from "@/shared/components/layout/Header";
+import { Sidebar } from "@/shared/components/layout/Sidebar";
+import { Footer } from "@/shared/components/layout/Footer";
 import {
   PostFeedTab,
   usePostFeedViewModel,
 } from "../viewmodels/usePostFeedViewModel";
 
+function buildProfilePath(
+  handle?: string | null,
+  accountId?: number | string | null
+): string {
+  const cleanHandle = handle?.replace(/^@/, "").trim();
+  if (cleanHandle) {
+    return `/profile/@${encodeURIComponent(cleanHandle)}`;
+  }
+  if (accountId != null && String(accountId).trim() !== "") {
+    return `/profile/${accountId}`;
+  }
+  return "/profile";
+}
+
+function resolveAvatarSrc(
+  avatarUrl?: string | null,
+  seed?: string | null
+): string {
+  const trimmed = avatarUrl?.trim();
+  if (trimmed) return trimmed;
+  const safeSeed = encodeURIComponent(seed?.trim() || "leemed-profile");
+  return `https://api.dicebear.com/9.x/avataaars/svg?seed=${safeSeed}`;
+}
+
 export function PostsView() {
   const router = useRouter();
   const vm = usePostFeedViewModel(10);
   const [inlinePrompt, setInlinePrompt] = useState("");
+  const [origin, setOrigin] = useState("");
 
-  const displayName =
-    vm.currentUserId != null ? `Tài khoản #${vm.currentUserId}` : "Alex";
+  useEffect(() => {
+    setOrigin(window.location.origin);
+  }, []);
+
+  const currentUsername = vm.currentUsername?.trim() || "";
+  const currentUserDisplayName = vm.currentUserName?.trim() || "Người dùng";
+  const currentUserAvatarUrl = resolveAvatarSrc(
+    vm.currentUserAvatarUrl,
+    currentUsername || currentUserDisplayName
+  );
+  const currentUserProfileHref =
+    vm.currentUserProfileHref ??
+    (vm.currentUserId != null
+      ? buildProfilePath(currentUsername || null, vm.currentUserId)
+      : null);
 
   const combinedError = vm.errorMessage || vm.interactions.errorMessage;
   const combinedFeedback = vm.feedbackMessage || vm.interactions.feedbackMessage;
 
   return (
     <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col">
-      {/* Top Header */}
-      <header className="h-14 px-4 lg:px-6 border-b border-zinc-900 bg-[#09090b]/95 sticky top-0 z-30 flex items-center justify-between gap-4">
-        <Link href="/" className="flex items-center gap-2 font-bold text-base text-white">
-          <span className="inline-flex h-6 w-6 items-center justify-center rounded bg-[#b8f53b] text-black text-xs font-extrabold">
-            L
-          </span>
-          <span>LeeMed</span>
-        </Link>
-
-        <div className="flex-1 max-w-md hidden sm:flex items-center relative">
-          <Search className="w-4 h-4 text-zinc-500 absolute left-3" />
-          <input
-            type="text"
-            value={vm.searchKeyword}
-            onChange={(e) => vm.setSearchKeyword(e.target.value)}
-            placeholder="Tìm game, creator hoặc cộng đồng..."
-            className="w-full h-9 pl-9 pr-4 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#b8f53b]"
-          />
-        </div>
-
-        <div className="flex items-center gap-2.5">
+      <Header
+        searchValue={vm.searchKeyword}
+        onSearchChange={vm.setSearchKeyword}
+        rightActions={
           <button
             type="button"
             onClick={() => vm.openCreateComposer("")}
@@ -70,87 +85,11 @@ export function PostsView() {
             <Plus className="w-4 h-4" />
             <span>Đăng bài</span>
           </button>
-          <Link
-            href="/settings/profile"
-            className="h-9 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-medium text-zinc-200 inline-flex items-center"
-          >
-            Hồ sơ
-          </Link>
-        </div>
-      </header>
+        }
+      />
 
       <div className="flex-1 flex">
-        {/* Left Sidebar */}
-        <aside className="hidden md:flex w-56 shrink-0 flex-col justify-between border-r border-zinc-900 bg-zinc-950/60 p-3">
-          <div className="space-y-6">
-            <div>
-              <p className="px-2.5 mb-2 text-[10px] font-semibold tracking-wider uppercase text-zinc-500">
-                KHÔNG GIAN LÀM VIỆC
-              </p>
-              <nav className="space-y-1 text-xs">
-                <Link href="/" className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900">
-                  <Home className="w-4 h-4" />
-                  <span>Trang chủ</span>
-                </Link>
-                <Link href="/videos" className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900">
-                  <Film className="w-4 h-4" />
-                  <span>Video</span>
-                </Link>
-                <Link href="/posts" className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg bg-zinc-900 text-[#b8f53b] font-medium border border-zinc-800/80">
-                  <MessageSquare className="w-4 h-4" />
-                  <span>Bài viết</span>
-                </Link>
-                <Link
-                  href="/livestreams"
-                  className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900"
-                >
-                  <Radio className="w-4 h-4" />
-                  <span>Livestream</span>
-                </Link>
-                <span className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-zinc-500">
-                  <Gamepad2 className="w-4 h-4" />
-                  <span>Danh mục game</span>
-                </span>
-                <span className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-zinc-500">
-                  <Tag className="w-4 h-4" />
-                  <span>Sản phẩm Affiliate</span>
-                </span>
-                <span className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-zinc-500">
-                  <Wallet className="w-4 h-4" />
-                  <span>Ví / Tài chính</span>
-                </span>
-              </nav>
-            </div>
-
-            <div>
-              <p className="px-2.5 mb-2 text-[10px] font-semibold tracking-wider uppercase text-zinc-500">
-                CỘNG ĐỒNG CỦA BẠN
-              </p>
-              <div className="space-y-1 text-xs text-zinc-400">
-                <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-zinc-900/60">
-                  <span className="truncate">VALORANT</span>
-                  <span className="text-[10px] text-zinc-500">24</span>
-                </div>
-                <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-zinc-900/60">
-                  <span className="truncate">Cyberpunk 2077</span>
-                  <span className="text-[10px] text-zinc-500">12</span>
-                </div>
-                <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-zinc-900/60">
-                  <span className="truncate">Elden Ring</span>
-                  <span className="text-[10px] text-zinc-500">8</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <Link
-            href="/settings/profile"
-            className="pt-4 border-t border-zinc-900 text-xs text-zinc-400 hover:text-white flex items-center gap-2 px-2.5"
-          >
-            <Settings className="w-4 h-4" />
-            <span>Cài đặt & trợ giúp</span>
-          </Link>
-        </aside>
+        <Sidebar />
 
         {/* Center + Right Grid */}
         <main className="flex-1 grid grid-cols-1 xl:grid-cols-12 gap-6 p-4 lg:p-6">
@@ -165,11 +104,26 @@ export function PostsView() {
 
             {/* Quick Composer Bar */}
             <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950 p-3.5 flex items-center gap-3">
-              <img
-                src={`https://api.dicebear.com/9.x/avataaars/svg?seed=${displayName}`}
-                alt="Ảnh đại diện"
-                className="w-9 h-9 rounded-full bg-zinc-900 border border-zinc-800 shrink-0"
-              />
+              {currentUserProfileHref ? (
+                <Link
+                  href={currentUserProfileHref}
+                  title={`Xem trang cá nhân của ${currentUserDisplayName}`}
+                  className="shrink-0"
+                >
+                  <img
+                    src={currentUserAvatarUrl}
+                    alt={currentUserDisplayName}
+                    className="w-9 h-9 rounded-full bg-zinc-900 border border-zinc-800 object-cover hover:border-[#b8f53b] transition"
+                  />
+                </Link>
+              ) : (
+                <img
+                  src={currentUserAvatarUrl}
+                  alt={currentUserDisplayName}
+                  className="w-9 h-9 rounded-full bg-zinc-900 border border-zinc-800 object-cover shrink-0"
+                />
+              )}
+
               <input
                 type="text"
                 value={inlinePrompt}
@@ -181,7 +135,7 @@ export function PostsView() {
                     setInlinePrompt("");
                   }
                 }}
-                placeholder={`Hôm nay của bạn thế nào, ${displayName}?`}
+                placeholder={`Hôm nay của bạn thế nào, ${currentUserDisplayName}?`}
                 className="flex-1 bg-transparent text-xs text-white placeholder:text-zinc-500 outline-none"
               />
               <button
@@ -232,7 +186,7 @@ export function PostsView() {
                   onClick={() => vm.filterByAccount(null)}
                   className="text-xs text-[#b8f53b] hover:underline cursor-pointer"
                 >
-                  Bỏ lọc Tài khoản #{vm.selectedAccountId}
+                  Bỏ lọc người dùng #{vm.selectedAccountId}
                 </button>
               )}
             </div>
@@ -283,10 +237,24 @@ export function PostsView() {
                   const isOwner =
                     vm.currentUserId != null &&
                     post.accountId === vm.currentUserId;
-                  const shareUrl =
-                    typeof window !== "undefined"
-                      ? `${window.location.origin}/posts?postId=${post.id}`
-                      : undefined;
+                  const shareUrl = origin
+                    ? `${origin}/posts?postId=${post.id}`
+                    : `/posts?postId=${post.id}`;
+
+                  const authorName =
+                    post.authorName?.trim() ||
+                    post.authorHandle?.trim() ||
+                    `Hồ sơ #${post.accountId}`;
+
+                  const authorAvatar = resolveAvatarSrc(
+                    post.authorAvatarUrl,
+                    post.authorHandle || authorName
+                  );
+
+                  const profileHref = buildProfilePath(
+                    post.authorHandle,
+                    post.accountId
+                  );
 
                   return (
                     <article
@@ -295,15 +263,24 @@ export function PostsView() {
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-3">
-                          <img
-                            src={post.authorAvatarUrl}
-                            alt={post.authorName}
-                            className="w-9 h-9 rounded-full bg-zinc-900 border border-zinc-800 object-cover"
-                          />
+                          <Link
+                            href={profileHref}
+                            title={`Xem trang cá nhân của ${authorName}`}
+                            className="shrink-0"
+                          >
+                            <img
+                              src={authorAvatar}
+                              alt={authorName}
+                              className="w-9 h-9 rounded-full bg-zinc-900 border border-zinc-800 object-cover hover:border-[#b8f53b] transition"
+                            />
+                          </Link>
                           <div>
-                            <div className="text-xs font-semibold text-white">
-                              {post.authorName}
-                            </div>
+                            <Link
+                              href={profileHref}
+                              className="text-xs font-semibold text-white hover:text-[#b8f53b] transition"
+                            >
+                              {authorName}
+                            </Link>
                             <div className="text-[11px] text-zinc-500">
                               trong {post.communityLabel} · {post.createdAtText}
                             </div>
@@ -503,6 +480,8 @@ export function PostsView() {
           </aside>
         </main>
       </div>
+
+      <Footer />
 
       {/* Modal yêu cầu đăng nhập khi chưa đăng nhập mà bấm đăng bài */}
       {vm.authPromptOpen && (

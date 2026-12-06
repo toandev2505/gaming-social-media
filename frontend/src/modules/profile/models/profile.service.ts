@@ -10,6 +10,21 @@ export const profileService = {
     return getJson<ProfileResponse>("/api/v1/profiles/me");
   },
 
+  // Trong src/modules/profile/models/profile.service.ts
+  getProfileByUsername(username: string): Promise<ProfileResponse> {
+    const cleanUsername = decodeURIComponent(username)
+      .replace(/^@/, "")
+      .trim();
+  
+    return getJson<ProfileResponse>(
+      `/api/v1/profiles/username/${encodeURIComponent(cleanUsername)}`
+    );
+  },
+
+  getProfileByAccountId(accountId: number | string): Promise<ProfileResponse> {
+    return getJson<ProfileResponse>(`/api/v1/profiles/${accountId}`);
+  },
+
   updateMyProfile(payload: UpdateProfileRequest): Promise<ProfileResponse> {
     return putJson<ProfileResponse, UpdateProfileRequest>(
       "/api/v1/profiles/me",

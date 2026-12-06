@@ -12,10 +12,11 @@ import {
   Save,
   Plus,
   ExternalLink,
-  Home,
-  Film,
-  MessageSquare,
+  AlertTriangle,
 } from "lucide-react";
+import { Header } from "@/shared/components/layout/Header";
+import { Sidebar } from "@/shared/components/layout/Sidebar";
+import { Footer } from "@/shared/components/layout/Footer";
 import { useLivestreamStudioViewModel } from "../viewmodels/useLivestreamStudioViewModel";
 
 interface LivestreamStudioViewProps {
@@ -32,6 +33,32 @@ export function LivestreamStudioView({ roomId }: LivestreamStudioViewProps) {
     ? `${streamKey.slice(0, 4)}••••••••••••${streamKey.slice(-4)}`
     : "Chưa có stream key";
 
+  const activeLiveRooms = vm.rooms.filter((r) => r.status === "LIVE");
+  const otherLiveRoom = activeLiveRooms.find((r) => r.id !== vm.room?.id) ?? null;
+
+  const stopRoomById = async (targetId: number | string) => {
+    if (vm.room && String(vm.room.id) === String(targetId)) {
+      await vm.handleEndLive();
+      return;
+    }
+
+    const vmWithStopById = vm as typeof vm & {
+      handleEndLiveById?: (id: number | string) => Promise<void> | void;
+      endLiveRoom?: (id: number | string) => Promise<void> | void;
+    };
+
+    if (typeof vmWithStopById.handleEndLiveById === "function") {
+      await vmWithStopById.handleEndLiveById(targetId);
+      return;
+    }
+    if (typeof vmWithStopById.endLiveRoom === "function") {
+      await vmWithStopById.endLiveRoom(targetId);
+      return;
+    }
+
+    vm.selectRoomById(targetId);
+  };
+
   const statusBadgeStyle =
     vm.room?.status === "LIVE"
       ? "bg-[#b8f53b]/15 text-[#b8f53b] border-[#b8f53b]/40"
@@ -41,128 +68,129 @@ export function LivestreamStudioView({ roomId }: LivestreamStudioViewProps) {
 
   return (
     <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col">
-      {/* Header */}
-      <header className="h-14 px-4 lg:px-6 border-b border-zinc-900 bg-[#09090b]/95 sticky top-0 z-30 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <Link href="/" className="flex items-center gap-2 font-bold text-base text-white">
-            <span className="inline-flex h-6 w-6 items-center justify-center rounded bg-[#b8f53b] text-black text-xs font-extrabold">
-              L
-            </span>
-            <span>LeeMed Studio</span>
-          </Link>
+      <Header
+        rightActions={
+          <div className="flex items-center gap-2">
+            {vm.room && (
+              <span
+                className={`hidden sm:inline-flex px-2.5 py-0.5 rounded-full border text-[11px] font-semibold uppercase ${statusBadgeStyle}`}
+              >
+                {vm.room.status}
+              </span>
+            )}
 
-          {vm.room && (
-            <span
-              className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold uppercase ${statusBadgeStyle}`}
-            >
-              {vm.room.status}
-            </span>
-          )}
-        </div>
+            {vm.room && (
+              <Link
+                href={`/livestreams/${vm.room.id}`}
+                className="h-9 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs text-zinc-200 inline-flex items-center gap-1.5 transition"
+              >
+                <span>Xem trang người xem</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </Link>
+            )}
 
-        <div className="flex items-center gap-2">
-          {vm.room && (
-            <Link
-              href={`/livestreams/${vm.room.id}`}
-              className="h-9 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs text-zinc-200 inline-flex items-center gap-1.5"
-            >
-              <span>Xem trang người xem</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </Link>
-          )}
-
-          <button
-            type="button"
-            onClick={vm.prepareNewRoomForm}
-            className="h-9 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Phòng mới</span>
-          </button>
-
-          {vm.room?.status === "LIVE" ? (
             <button
               type="button"
-              disabled={vm.switchingState}
-              onClick={vm.handleEndLive}
-              className="h-9 px-4 rounded-lg bg-red-600 hover:bg-red-500 text-white font-semibold text-xs inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              onClick={vm.prepareNewRoomForm}
+              className="h-9 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer transition"
             >
-              <Square className="w-3.5 h-3.5 fill-white" />
-              <span>{vm.switchingState ? "Đang dừng..." : "Kết thúc phát sóng"}</span>
+              <Plus className="w-3.5 h-3.5" />
+              <span>Phòng mới</span>
             </button>
-          ) : (
-            <button
-              type="button"
-              disabled={vm.switchingState || !vm.room}
-              onClick={vm.handleStartLive}
-              className="h-9 px-4 rounded-lg bg-[#b8f53b] hover:bg-[#c6ff4d] text-zinc-950 font-semibold text-xs inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-            >
-              <Radio className="w-3.5 h-3.5" />
-              <span>{vm.switchingState ? "Đang bật..." : "Bắt đầu phát sóng"}</span>
-            </button>
-          )}
-        </div>
-      </header>
 
-      <div className="flex-1 flex">
-        {/* Left Sidebar */}
-        <aside className="hidden md:flex w-56 shrink-0 flex-col justify-between border-r border-zinc-900 bg-zinc-950/60 p-3">
-          <div className="space-y-5">
-            <nav className="space-y-1 text-xs">
-              <Link href="/" className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900">
-                <Home className="w-4 h-4" />
-                <span>Trang chủ</span>
-              </Link>
-              <Link href="/videos" className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900">
-                <Film className="w-4 h-4" />
-                <span>Video</span>
-              </Link>
-              <Link href="/posts" className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900">
-                <MessageSquare className="w-4 h-4" />
-                <span>Bài viết</span>
-              </Link>
-              <Link href="/livestreams" className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg bg-zinc-900 text-[#b8f53b] font-medium border border-zinc-800/80">
-                <Radio className="w-4 h-4" />
-                <span>Phòng Livestream</span>
-              </Link>
-            </nav>
-
-            {vm.rooms.length > 0 && (
-              <div className="space-y-1.5">
-                <p className="px-2.5 text-[10px] font-semibold tracking-wider uppercase text-zinc-500">
-                  PHÒNG CỦA BẠN
-                </p>
-                {vm.rooms.map((r) => {
-                  const active = vm.room?.id === r.id;
-                  return (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={() => vm.selectRoomById(r.id)}
-                      className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer ${
-                        active
-                          ? "bg-zinc-900 text-[#b8f53b] font-semibold"
-                          : "text-zinc-400 hover:text-white hover:bg-zinc-900/60"
-                      }`}
-                    >
-                      <span className="truncate">{r.title}</span>
-                      <span className="text-[10px] uppercase shrink-0">{r.status}</span>
-                    </button>
-                  );
-                })}
-              </div>
+            {vm.room?.status === "LIVE" ? (
+              <button
+                type="button"
+                disabled={vm.switchingState}
+                onClick={vm.handleEndLive}
+                className="h-9 px-4 rounded-lg bg-red-600 hover:bg-red-500 text-white font-semibold text-xs inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer transition"
+              >
+                <Square className="w-3.5 h-3.5 fill-white" />
+                <span>{vm.switchingState ? "Đang dừng..." : "Kết thúc phát sóng"}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={vm.switchingState || !vm.room}
+                onClick={vm.handleStartLive}
+                className="h-9 px-4 rounded-lg bg-[#b8f53b] hover:bg-[#c6ff4d] text-zinc-950 font-semibold text-xs inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer transition"
+              >
+                <Radio className="w-3.5 h-3.5" />
+                <span>{vm.switchingState ? "Đang bật..." : "Bắt đầu phát sóng"}</span>
+              </button>
             )}
           </div>
-        </aside>
+        }
+      />
+
+      <div className="flex-1 flex">
+        <Sidebar />
 
         {/* Main Studio Content */}
         <main className="flex-1 p-4 lg:p-6 max-w-6xl w-full mx-auto space-y-5">
-          <div>
-            <h1 className="text-2xl font-bold text-white">Phòng Livestream (Creator)</h1>
-            <p className="text-xs text-zinc-400 mt-0.5">
-              Cấu hình thông tin phòng, lấy Stream Key cho OBS/RTMP và điều khiển trạng thái phát sóng.
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h1 className="text-2xl font-bold text-white">Phòng Livestream (Creator)</h1>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Cấu hình thông tin phòng, lấy Stream Key cho OBS/RTMP và điều khiển trạng thái phát sóng.
+              </p>
+            </div>
+
+            {vm.room && (
+              <div className="flex items-center gap-2">
+                {vm.room.status === "LIVE" ? (
+                  <button
+                    type="button"
+                    disabled={vm.switchingState}
+                    onClick={vm.handleEndLive}
+                    className="h-9 px-4 rounded-lg bg-red-600 hover:bg-red-500 text-white font-semibold text-xs inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer transition"
+                  >
+                    <Square className="w-3.5 h-3.5 fill-white" />
+                    <span>{vm.switchingState ? "Đang dừng..." : "Tắt phát sóng phòng này"}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={vm.switchingState}
+                    onClick={vm.handleStartLive}
+                    className="h-9 px-4 rounded-lg bg-[#b8f53b] hover:bg-[#c6ff4d] text-zinc-950 font-semibold text-xs inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer transition"
+                  >
+                    <Radio className="w-3.5 h-3.5" />
+                    <span>{vm.switchingState ? "Đang bật..." : "Bắt đầu phát sóng"}</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
+
+          {/* Cảnh báo nếu có phòng LIVE khác đang mở/kẹt trạng thái */}
+          {otherLiveRoom && (
+            <div className="p-3.5 rounded-xl bg-amber-950/50 border border-amber-700/60 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>
+                  Bạn đang có phòng <strong>{otherLiveRoom.title}</strong> (#{otherLiveRoom.id}) ở trạng thái <strong>LIVE</strong>.
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Link
+                  href={`/livestreams/studio/${otherLiveRoom.id}`}
+                  className="h-8 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-100 font-medium inline-flex items-center"
+                >
+                  Mở phòng #{otherLiveRoom.id}
+                </Link>
+                <button
+                  type="button"
+                  disabled={vm.switchingState}
+                  onClick={() => stopRoomById(otherLiveRoom.id)}
+                  className="h-8 px-3 rounded-lg bg-red-600 hover:bg-red-500 text-white font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Square className="w-3 h-3 fill-white" />
+                  <span>Tắt live phòng này</span>
+                </button>
+              </div>
+            </div>
+          )}
 
           {vm.errorMessage && (
             <div className="p-3.5 rounded-xl bg-red-950/60 border border-red-800/70 text-xs text-red-300">
@@ -344,25 +372,70 @@ export function LivestreamStudioView({ roomId }: LivestreamStudioViewProps) {
                 </div>
               </div>
 
-              {/* Cột phải: Tóm tắt trạng thái phòng */}
-              <aside className="lg:col-span-4 rounded-2xl border border-zinc-800/80 bg-zinc-950 p-5 space-y-3 text-xs">
-                <h3 className="text-sm font-bold text-white">Trạng thái phòng</h3>
-                <div className="flex items-center justify-between text-zinc-400">
-                  <span>Mã phòng</span>
-                  <span className="text-zinc-200 font-medium">
-                    {vm.room ? `#${vm.room.id}` : "Chưa tạo"}
-                  </span>
+              {/* Cột phải: Tóm tắt trạng thái phòng + Danh sách phòng của bạn */}
+              <aside className="lg:col-span-4 space-y-5">
+                <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950 p-5 space-y-3 text-xs">
+                  <h3 className="text-sm font-bold text-white">Trạng thái phòng</h3>
+                  <div className="flex items-center justify-between text-zinc-400">
+                    <span>Mã phòng</span>
+                    <span className="text-zinc-200 font-medium">
+                      {vm.room ? `#${vm.room.id}` : "Chưa tạo"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-zinc-400">
+                    <span>Trạng thái hiện tại</span>
+                    <span className="text-zinc-200 font-semibold">
+                      {vm.room?.status ?? "OFFLINE"}
+                    </span>
+                  </div>
+                  {vm.room?.vodUrl && (
+                    <div className="pt-2 border-t border-zinc-900 space-y-1">
+                      <span className="text-zinc-500 block">VOD đã lưu:</span>
+                      <p className="text-zinc-300 break-all">{vm.room.vodUrl}</p>
+                    </div>
+                  )}
                 </div>
-                <div className="flex items-center justify-between text-zinc-400">
-                  <span>Trạng thái hiện tại</span>
-                  <span className="text-zinc-200 font-semibold">
-                    {vm.room?.status ?? "OFFLINE"}
-                  </span>
-                </div>
-                {vm.room?.vodUrl && (
-                  <div className="pt-2 border-t border-zinc-900 space-y-1">
-                    <span className="text-zinc-500 block">VOD đã lưu:</span>
-                    <p className="text-zinc-300 break-all">{vm.room.vodUrl}</p>
+
+                {vm.rooms.length > 0 && (
+                  <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950 p-5 space-y-2.5 text-xs">
+                    <h3 className="text-sm font-bold text-white">Phòng của bạn</h3>
+                    <div className="space-y-1.5">
+                      {vm.rooms.map((r) => {
+                        const active = vm.room?.id === r.id;
+                        const isLive = r.status === "LIVE";
+                        return (
+                          <div
+                            key={r.id}
+                            className={`px-3 py-2 rounded-lg flex items-center justify-between gap-2 transition ${
+                              active
+                                ? "bg-zinc-900 text-[#b8f53b] font-semibold border border-zinc-800"
+                                : "text-zinc-400 hover:text-white hover:bg-zinc-900/60"
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => vm.selectRoomById(r.id)}
+                              className="flex-1 min-w-0 text-left flex items-center justify-between gap-2 cursor-pointer"
+                            >
+                              <span className="truncate">{r.title}</span>
+                              <span className="text-[10px] uppercase shrink-0">{r.status}</span>
+                            </button>
+
+                            {isLive && (
+                              <button
+                                type="button"
+                                disabled={vm.switchingState}
+                                onClick={() => stopRoomById(r.id)}
+                                title="Tắt phát sóng phòng này"
+                                className="px-2 py-1 rounded bg-red-600/90 hover:bg-red-500 text-white text-[10px] font-semibold shrink-0 cursor-pointer disabled:opacity-50"
+                              >
+                                Tắt live
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
               </aside>
@@ -370,6 +443,8 @@ export function LivestreamStudioView({ roomId }: LivestreamStudioViewProps) {
           )}
         </main>
       </div>
+
+      <Footer />
     </div>
   );
 }

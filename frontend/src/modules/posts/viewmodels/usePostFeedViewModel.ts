@@ -1,14 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@/core/api/http-client";
 import { getStoredSession } from "@/modules/auth/models/auth.session";
-import { AuthSessionUser } from "@/modules/auth/models/auth.types";
 import { useTargetInteractionsViewModel } from "@/modules/interactions/viewmodels/useTargetInteractionsViewModel";
+import { profileService } from "@/modules/profile/models/profile.service";
 import { postService } from "../models/post.service";
 import { PostCardVM, PostResponse } from "../models/post.types";
 
 export type PostFeedTab = "for-you" | "following" | "communities" | "latest";
+
+interface ProfileDisplayInfo {
+  username?: string | null;
+  displayName?: string | null;
+  avatarUrl?: string | null;
+}
 
 function formatRelativeTime(iso?: string): string {
   if (!iso) return "Vừa xong";
@@ -29,21 +35,75 @@ function sanitizeImageUrls(urls?: string[] | null): string[] {
     .filter((u): u is string => Boolean(u));
 }
 
-function mapToPostCardVM(item: PostResponse): PostCardVM {
+function resolveAvatarUrl(
+  url?: string | null,
+  fallbackSeed?: string | null
+): string {
+  const trimmed = url?.trim();
+  if (trimmed) return trimmed;
+  const safeSeed = encodeURIComponent(fallbackSeed?.trim() || "leemed-profile");
+  return `https://api.dicebear.com/9.x/avataaars/svg?seed=${safeSeed}`;
+}
+
+function extractProfileFields(res: unknown): {
+  accountId?: number;
+  info: ProfileDisplayInfo;
+} {
+  const wrapper = res as { data?: unknown; result?: unknown } | null;
+  const raw = (wrapper?.data ?? wrapper?.result ?? res) as {
+    accountId?: number | string;
+    username?: string | null;
+    displayName?: string | null;
+    fullName?: string | null;
+    name?: string | null;
+    avatarUrl?: string | null;
+    avatar?: string | null;
+  } | null;
+
+  return {
+    accountId: raw?.accountId != null ? Number(raw.accountId) : undefined,
+    info: {
+      username: raw?.username?.trim() || null,
+      displayName:
+        raw?.displayName?.trim() ||
+        raw?.fullName?.trim() ||
+        raw?.name?.trim() ||
+        null,
+      avatarUrl: raw?.avatarUrl?.trim() || raw?.avatar?.trim() || null,
+    },
+  };
+}
+
+function mapToPostCardVM(
+  item: PostResponse,
+  profileMap: Record<number, ProfileDisplayInfo>
+): PostCardVM {
   const imageUrls = sanitizeImageUrls(item.mediaUrls);
-  const authorName =
-    item.authorName?.trim() ||
+  const authorProfile = profileMap[item.accountId];
+
+  const rawHandle =
+    authorProfile?.username?.trim() ||
     item.authorUsername?.trim() ||
-    `Tài khoản #${item.accountId}`;
+    String(item.accountId);
+
+  const authorName =
+    authorProfile?.displayName?.trim() ||
+    item.authorName?.trim() ||
+    authorProfile?.username?.trim() ||
+    item.authorUsername?.trim() ||
+    `Hồ sơ #${item.accountId}`;
+
+  const authorAvatarUrl = resolveAvatarUrl(
+    authorProfile?.avatarUrl ?? item.authorAvatarUrl,
+    rawHandle
+  );
 
   return {
     id: item.id,
     accountId: item.accountId,
     authorName,
-    authorHandle: item.authorUsername || `user${item.accountId}`,
-    authorAvatarUrl:
-      item.authorAvatarUrl ||
-      `https://api.dicebear.com/9.x/avataaars/svg?seed=${authorName}`,
+    authorHandle: rawHandle.replace(/^@/, ""),
+    authorAvatarUrl,
     communityLabel: item.communityName || "LeeMed",
     content: item.content,
     imageUrls,
@@ -57,6 +117,9 @@ function mapToPostCardVM(item: PostResponse): PostCardVM {
 
 export function usePostFeedViewModel(initialPageSize = 10) {
   const [rawPosts, setRawPosts] = useState<PostResponse[]>([]);
+  const [profileMap, setProfileMap] = useState<Record<number, ProfileDisplayInfo>>({});
+  const fetchedAccountIdsRef = useRef<Set<number>>(new Set());
+
   const [activeTab, setActiveTab] = useState<PostFeedTab>("for-you");
   const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
   const [searchKeyword, setSearchKeyword] = useState("");
@@ -81,12 +144,132 @@ export function usePostFeedViewModel(initialPageSize = 10) {
   const interactions = useTargetInteractionsViewModel("POST");
   const { loadSummaries } = interactions;
 
+  // Chỉ lấy session để biết ai đang đăng nhập / thao tác bài viết
   const session = getStoredSession();
-  const rawUser = session.user as
-    | (AuthSessionUser & { accountId?: number; id?: number })
+  const sessionUser = session.user as
+    | { accountId?: number; id?: number; username?: string | null }
     | null;
-  const currentUserId = rawUser?.accountId ?? rawUser?.id ?? null;
+  const currentUserId = sessionUser?.accountId ?? sessionUser?.id ?? null;
+  const sessionUsername = sessionUser?.username?.trim() || "";
   const isAuthenticated = Boolean(session.token);
+
+  // Lấy profile của user đang đăng nhập
+  useEffect(() => {
+    if (!isAuthenticated || currentUserId == null) return;
+
+    let cancelled = false;
+    profileService
+      .getMyProfile()
+      .then((res) => {
+        if (cancelled) return;
+        const { accountId, info } = extractProfileFields(res);
+        const targetId = accountId ?? Number(currentUserId);
+        fetchedAccountIdsRef.current.add(targetId);
+        setProfileMap((prev) => ({
+          ...prev,
+          [targetId]: {
+            ...info,
+            username: info.username || sessionUsername || null,
+          },
+        }));
+      })
+      .catch(() => {
+        // Fallback sang getProfileByAccountId nếu /me lỗi
+        profileService
+          .getProfileByAccountId(currentUserId)
+          .then((res) => {
+            if (cancelled) return;
+            const { accountId, info } = extractProfileFields(res);
+            const targetId = accountId ?? Number(currentUserId);
+            fetchedAccountIdsRef.current.add(targetId);
+            setProfileMap((prev) => ({
+              ...prev,
+              [targetId]: {
+                ...info,
+                username: info.username || sessionUsername || null,
+              },
+            }));
+          })
+          .catch(() => {});
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, currentUserId, sessionUsername]);
+
+  // Lấy profile theo accountId (/api/v1/profiles/{accountId}) cho tất cả bài viết trên feed
+  useEffect(() => {
+    const accountIdsToFetch = new Set<number>();
+
+    if (currentUserId != null) {
+      accountIdsToFetch.add(Number(currentUserId));
+    }
+
+    for (const post of rawPosts) {
+      if (post.status !== "DELETED" && post.accountId != null) {
+        accountIdsToFetch.add(Number(post.accountId));
+      }
+    }
+
+    const missingIds = Array.from(accountIdsToFetch).filter(
+      (id) => Number.isFinite(id) && !fetchedAccountIdsRef.current.has(id)
+    );
+
+    if (missingIds.length === 0) return;
+
+    let cancelled = false;
+
+    Promise.allSettled(
+      missingIds.map(async (id) => {
+        const res = await profileService.getProfileByAccountId(id);
+        const { accountId, info } = extractProfileFields(res);
+        return {
+          requestedId: id,
+          resolvedAccountId: accountId ?? id,
+          info,
+        };
+      })
+    ).then((results) => {
+      if (cancelled) return;
+      setProfileMap((prev) => {
+        const next = { ...prev };
+        for (const r of results) {
+          if (r.status === "fulfilled") {
+            fetchedAccountIdsRef.current.add(r.value.requestedId);
+            fetchedAccountIdsRef.current.add(r.value.resolvedAccountId);
+            next[r.value.requestedId] = r.value.info;
+            next[r.value.resolvedAccountId] = r.value.info;
+          } else {
+            console.error("[usePostFeedViewModel] Lỗi tải profile theo accountId:", r.reason);
+          }
+        }
+        return next;
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [rawPosts, currentUserId]);
+
+  const currentProfile =
+    currentUserId != null ? profileMap[Number(currentUserId)] : undefined;
+
+  const currentUsername = currentProfile?.username?.trim() || sessionUsername || "";
+  const currentUserName =
+    currentProfile?.displayName?.trim() ||
+    currentUsername ||
+    "Người dùng";
+  const currentUserAvatarUrl = resolveAvatarUrl(
+    currentProfile?.avatarUrl,
+    currentUsername || currentUserName
+  );
+  const currentUserProfileHref = currentUsername
+    ? `/profile/@${encodeURIComponent(currentUsername)}`
+    : currentUserId != null
+      ? `/profile/${currentUserId}`
+      : null;
 
   const fetchPosts = useCallback(async () => {
     try {
@@ -130,7 +313,7 @@ export function usePostFeedViewModel(initialPageSize = 10) {
   const posts = useMemo(() => {
     const visible = rawPosts
       .filter((p) => p.status !== "DELETED")
-      .map(mapToPostCardVM);
+      .map((item) => mapToPostCardVM(item, profileMap));
 
     const sorted =
       activeTab === "latest"
@@ -146,7 +329,7 @@ export function usePostFeedViewModel(initialPageSize = 10) {
         p.authorName.toLowerCase().includes(q) ||
         p.communityLabel.toLowerCase().includes(q)
     );
-  }, [rawPosts, activeTab, searchKeyword]);
+  }, [rawPosts, activeTab, searchKeyword, profileMap]);
 
   const closeAuthPrompt = () => {
     setAuthPromptOpen(false);
@@ -280,6 +463,10 @@ export function usePostFeedViewModel(initialPageSize = 10) {
     feedbackMessage,
     isAuthenticated,
     currentUserId,
+    currentUsername,
+    currentUserName,
+    currentUserAvatarUrl,
+    currentUserProfileHref,
     authPromptOpen,
     closeAuthPrompt,
     composerOpen,
