@@ -61,6 +61,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/videos/**").hasAnyRole("CREATOR", "ADMIN")
 
                         // 4. Các endpoint còn lại yêu cầu đã đăng nhập
+                        .requestMatchers("/api/v1/wallets/**").authenticated()
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

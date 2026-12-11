@@ -17,6 +17,7 @@ public class ProfileResponse extends BaseDTO {
 
     Long accountId;
     String displayName;
+    String username;
     String avatarUrl;
     String bio;
     String socialLinks;
