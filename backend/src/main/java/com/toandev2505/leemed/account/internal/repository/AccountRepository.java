@@ -31,4 +31,7 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 
     @Query("SELECT a.id FROM Account a WHERE LOWER(a.username) = LOWER(:username)")
     Optional<Long> findIdByUsernameIgnoreCase(@Param("username") String username);
+
+    @Query("SELECT a.username FROM Account a WHERE a.id = :id")
+    Optional<String> findUsernameById(@Param("id") Long id);
 }

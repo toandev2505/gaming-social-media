@@ -29,7 +29,7 @@ public class ProfileServiceImpl implements ProfileService {
     @Transactional
     public ProfileResponse getMyProfile(Long accountId) {
         Profile profile = getOrCreateProfile(accountId);
-        return profileMapper.toResponse(profile);
+        return toProfileResponse(profile);
     }
 
     @Override
@@ -55,22 +55,27 @@ public class ProfileServiceImpl implements ProfileService {
             }
         }
 
-        return profileMapper.toResponse(profileRepository.save(profile));
+        Profile saved = profileRepository.save(profile);
+        return toProfileResponse(saved);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public ProfileResponse getProfileByUsername(String username) {
         if (username == null || username.isBlank()) {
             throw new IllegalArgumentException("Username không được để trống");
         }
 
-        Long accountId = accountRepository.findIdByUsernameIgnoreCase(username.trim())
-                .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy tài khoản với username: " + username));
+        String normalizedUsername = username.trim();
+        Long accountId = accountRepository.findIdByUsernameIgnoreCase(normalizedUsername)
+                .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy tài khoản với username: " + normalizedUsername));
 
         Profile profile = profileRepository.findByAccountId(accountId)
                 .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy hồ sơ với accountId: " + accountId));
 
-        return profileMapper.toResponse(profile);
+        ProfileResponse response = profileMapper.toResponse(profile);
+        response.setUsername(normalizedUsername);
+        return response;
     }
 
     @Override
@@ -83,7 +88,7 @@ public class ProfileServiceImpl implements ProfileService {
         Profile profile = profileRepository.findByAccountId(accountId)
                 .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy hồ sơ người dùng với accountId: " + accountId));
 
-        return profileMapper.toResponse(profile);
+        return toProfileResponse(profile);
     }
 
     private Profile getOrCreateProfile(Long accountId) {
@@ -94,5 +99,14 @@ public class ProfileServiceImpl implements ProfileService {
                                 .displayName("User #" + accountId)
                                 .build()
                 ));
+    }
+
+    private ProfileResponse toProfileResponse(Profile profile) {
+        ProfileResponse response = profileMapper.toResponse(profile);
+        if (profile.getAccountId() != null) {
+            accountRepository.findUsernameById(profile.getAccountId())
+                    .ifPresent(response::setUsername);
+        }
+        return response;
     }
 }
