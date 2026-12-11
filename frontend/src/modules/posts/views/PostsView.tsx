@@ -27,7 +27,7 @@ function buildProfilePath(
   accountId?: number | string | null
 ): string {
   const cleanHandle = handle?.replace(/^@/, "").trim();
-  if (cleanHandle) {
+  if (cleanHandle && !/^\d+$/.test(cleanHandle)) {
     return `/profile/@${encodeURIComponent(cleanHandle)}`;
   }
   if (accountId != null && String(accountId).trim() !== "") {

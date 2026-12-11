@@ -81,28 +81,28 @@ function mapToPostCardVM(
   const imageUrls = sanitizeImageUrls(item.mediaUrls);
   const authorProfile = profileMap[item.accountId];
 
-  const rawHandle =
+  const resolvedUsername = (
     authorProfile?.username?.trim() ||
     item.authorUsername?.trim() ||
-    String(item.accountId);
+    ""
+  ).replace(/^@/, "");
 
   const authorName =
     authorProfile?.displayName?.trim() ||
     item.authorName?.trim() ||
-    authorProfile?.username?.trim() ||
-    item.authorUsername?.trim() ||
+    resolvedUsername ||
     `Hồ sơ #${item.accountId}`;
 
   const authorAvatarUrl = resolveAvatarUrl(
     authorProfile?.avatarUrl ?? item.authorAvatarUrl,
-    rawHandle
+    resolvedUsername || `profile-${item.accountId}`
   );
 
   return {
     id: item.id,
     accountId: item.accountId,
     authorName,
-    authorHandle: rawHandle.replace(/^@/, ""),
+    authorHandle: resolvedUsername,
     authorAvatarUrl,
     communityLabel: item.communityName || "LeeMed",
     content: item.content,

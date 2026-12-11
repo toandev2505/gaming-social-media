@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -11,6 +12,8 @@ import {
   Tag,
   Wallet,
   Settings,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 
 export interface SidebarCategory {
@@ -30,89 +33,123 @@ export function Sidebar({
   onSelectCategory,
 }: SidebarProps) {
   const pathname = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
+
+  const widthClass = collapsed ? "w-[68px]" : "w-60";
 
   const navClass = (href: string) => {
-    const active = pathname === href || (href !== "/" && pathname?.startsWith(`${href}/`));
+    const active =
+      pathname === href || (href !== "/" && pathname?.startsWith(`${href}/`));
     return active
-      ? "flex items-center gap-2.5 px-2.5 py-2 rounded-lg bg-zinc-900 text-[#b8f53b] font-medium border border-zinc-800/80"
-      : "flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900";
+      ? `flex items-center ${collapsed ? "justify-center" : "gap-3"} px-2.5 py-2.5 rounded-lg bg-zinc-900 text-[#b8f53b] font-medium border border-zinc-800/80 transition`
+      : `flex items-center ${collapsed ? "justify-center" : "gap-3"} px-2.5 py-2.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900 transition`;
   };
 
   return (
-    <aside className="hidden md:flex w-56 shrink-0 flex-col justify-between border-r border-zinc-900 bg-zinc-950/60 p-3">
-      <div className="space-y-6">
-        <div>
-          <p className="px-2.5 mb-2 text-[10px] font-semibold tracking-wider uppercase text-zinc-500">
-            KHÔNG GIAN LÀM VIỆC
-          </p>
-          <nav className="space-y-1 text-xs">
-            <Link href="/" className={navClass("/")}>
-              <Home className="w-4 h-4" />
-              <span>Trang chủ</span>
+    <>
+      {/* Spacer giữ chỗ trong luồng flex để nội dung bên phải không bị sidebar fixed đè lên */}
+      <div className={`hidden md:block shrink-0 transition-all duration-200 ${widthClass}`} />
+
+      {/* Sidebar cố định kiểu YouTube khi cuộn trang */}
+      <aside
+        className={`hidden md:flex fixed left-0 top-14 bottom-0 z-30 shrink-0 flex-col justify-between overflow-y-auto border-r border-zinc-900 bg-zinc-950 p-3 transition-all duration-200 ${widthClass}`}
+      >
+        <div className="space-y-5">
+          <div className="flex items-center justify-between px-1">
+            {!collapsed && (
+              <p className="px-1.5 text-[11px] font-semibold tracking-wider uppercase text-zinc-500">
+                KHÔNG GIAN LÀM VIỆC
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => setCollapsed((prev) => !prev)}
+              title={collapsed ? "Mở rộng thanh bên" : "Thu gọn thanh bên"}
+              aria-label={collapsed ? "Mở rộng thanh bên" : "Thu gọn thanh bên"}
+              className={`p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900 transition cursor-pointer ${
+                collapsed ? "mx-auto" : ""
+              }`}
+            >
+              {collapsed ? (
+                <PanelLeftOpen className="w-4 h-4" />
+              ) : (
+                <PanelLeftClose className="w-4 h-4" />
+              )}
+            </button>
+          </div>
+
+          <nav className="space-y-1 text-sm">
+            <Link href="/" title="Trang chủ" className={navClass("/")}>
+              <Home className="w-4 h-4 shrink-0" />
+              {!collapsed && <span>Trang chủ</span>}
             </Link>
-            <Link href="/videos" className={navClass("/videos")}>
-              <Film className="w-4 h-4" />
-              <span>Video</span>
+
+            <Link href="/videos" title="Video" className={navClass("/videos")}>
+              <Film className="w-4 h-4 shrink-0" />
+              {!collapsed && <span>Video</span>}
             </Link>
-            <Link href="/posts" className={navClass("/posts")}>
-              <MessageSquare className="w-4 h-4" />
-              <span>Bài viết</span>
+
+            <Link href="/posts" title="Bài viết" className={navClass("/posts")}>
+              <MessageSquare className="w-4 h-4 shrink-0" />
+              {!collapsed && <span>Bài viết</span>}
             </Link>
-            <Link href="/livestreams" className={navClass("/livestreams")}>
-              <Radio className="w-4 h-4" />
-              <span>Livestream</span>
+
+            <Link
+              href="/livestreams"
+              title="Livestream"
+              className={navClass("/livestreams")}
+            >
+              <Radio className="w-4 h-4 shrink-0" />
+              {!collapsed && <span>Livestream</span>}
             </Link>
-            <span className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-zinc-500">
-              <Gamepad2 className="w-4 h-4" />
-              <span>Danh mục game</span>
+
+            <Link
+              href="/game-categories"
+              title="Danh mục game"
+              className={navClass("/game-categories")}
+            >
+              <Gamepad2 className="w-4 h-4 shrink-0" />
+              {!collapsed && <span>Danh mục game</span>}
+            </Link>
+
+            <span
+              title="Sản phẩm Affiliate"
+              className={`flex items-center ${
+                collapsed ? "justify-center" : "gap-3"
+              } px-2.5 py-2.5 rounded-lg text-zinc-500`}
+            >
+              <Tag className="w-4 h-4 shrink-0" />
+              {!collapsed && <span>Sản phẩm Affiliate</span>}
             </span>
-            <span className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-zinc-500">
-              <Tag className="w-4 h-4" />
-              <span>Sản phẩm Affiliate</span>
-            </span>
-            <span className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-zinc-500">
-              <Wallet className="w-4 h-4" />
-              <span>Ví / Tài chính</span>
-            </span>
+
+            <Link
+              href="/wallet"
+              title="Ví / Tài chính"
+              className={`flex items-center ${
+                collapsed ? "justify-center" : "gap-3"
+              } px-2.5 py-2.5 rounded-lg text-sm transition ${
+                pathname === "/wallet" || pathname?.startsWith("/wallet/")
+                  ? "bg-[#b8f53b]/15 text-[#b8f53b] font-semibold"
+                  : "text-zinc-400 hover:text-white hover:bg-zinc-900"
+              }`}
+            >
+              <Wallet className="w-4 h-4 shrink-0" />
+              {!collapsed && <span>Ví / Tài chính</span>}
+            </Link>
           </nav>
         </div>
 
-        {categories.length > 0 && (
-          <div>
-            <p className="px-2.5 mb-2 text-[10px] font-semibold tracking-wider uppercase text-zinc-500">
-              CỘNG ĐỒNG CỦA BẠN
-            </p>
-            <div className="space-y-1 text-xs">
-              {categories.map((cat) => {
-                const active = selectedCategoryId === cat.id;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => onSelectCategory?.(active ? null : cat.id)}
-                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition cursor-pointer ${
-                      active
-                        ? "bg-zinc-900 text-[#b8f53b] font-medium"
-                        : "text-zinc-400 hover:text-white hover:bg-zinc-900/60"
-                    }`}
-                  >
-                    <span className="truncate">{cat.label}</span>
-                    <span className="text-[10px] text-zinc-500">#{cat.id}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-
-      <Link
-        href="/settings/profile"
-        className="pt-4 border-t border-zinc-900 text-xs text-zinc-400 hover:text-white flex items-center gap-2 px-2.5"
-      >
-        <Settings className="w-4 h-4" />
-        <span>Cài đặt & trợ giúp</span>
-      </Link>
-    </aside>
+        <Link
+          href="/settings/profile"
+          title="Cài đặt & trợ giúp"
+          className={`pt-4 border-t border-zinc-900 text-sm text-zinc-400 hover:text-white flex items-center ${
+            collapsed ? "justify-center px-1" : "gap-2.5 px-2.5"
+          } transition`}
+        >
+          <Settings className="w-4 h-4 shrink-0" />
+          {!collapsed && <span>Cài đặt & trợ giúp</span>}
+        </Link>
+      </aside>
+    </>
   );
 }
