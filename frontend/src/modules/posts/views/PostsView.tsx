@@ -46,27 +46,37 @@ function resolveAvatarSrc(
   return `https://api.dicebear.com/9.x/avataaars/svg?seed=${safeSeed}`;
 }
 
+const DEFAULT_FALLBACK_AVATAR =
+  "https://api.dicebear.com/9.x/avataaars/svg?seed=Ng%C6%B0%E1%BB%9Di%20d%C3%B9ng";
+
 export function PostsView() {
   const router = useRouter();
   const vm = usePostFeedViewModel(10);
   const [inlinePrompt, setInlinePrompt] = useState("");
   const [origin, setOrigin] = useState("");
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    setMounted(true);
     setOrigin(window.location.origin);
   }, []);
 
-  const currentUsername = vm.currentUsername?.trim() || "";
-  const currentUserDisplayName = vm.currentUserName?.trim() || "Người dùng";
-  const currentUserAvatarUrl = resolveAvatarSrc(
-    vm.currentUserAvatarUrl,
-    currentUsername || currentUserDisplayName
-  );
-  const currentUserProfileHref =
-    vm.currentUserProfileHref ??
-    (vm.currentUserId != null
-      ? buildProfilePath(currentUsername || null, vm.currentUserId)
-      : null);
+  const currentUsername = mounted ? vm.currentUsername?.trim() || "" : "";
+  const currentUserDisplayName = mounted
+    ? vm.currentUserName?.trim() || "Người dùng"
+    : "Người dùng";
+  const currentUserAvatarUrl = mounted
+    ? resolveAvatarSrc(
+        vm.currentUserAvatarUrl,
+        currentUsername || currentUserDisplayName
+      )
+    : DEFAULT_FALLBACK_AVATAR;
+  const currentUserProfileHref = mounted
+    ? vm.currentUserProfileHref ??
+      (vm.currentUserId != null
+        ? buildProfilePath(currentUsername || null, vm.currentUserId)
+        : null)
+    : null;
 
   const combinedError = vm.errorMessage || vm.interactions.errorMessage;
   const combinedFeedback = vm.feedbackMessage || vm.interactions.feedbackMessage;
@@ -235,6 +245,7 @@ export function PostsView() {
               <div className="space-y-4">
                 {vm.posts.map((post) => {
                   const isOwner =
+                    mounted &&
                     vm.currentUserId != null &&
                     post.accountId === vm.currentUserId;
                   const shareUrl = origin

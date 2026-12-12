@@ -26,6 +26,128 @@ function readSessionUser(): AuthSessionUser | null {
   }
 }
 
+function normalizeGames(
+  rawProfile: unknown,
+  categories: GameCategorySummary[]
+): GameCategorySummary[] {
+  const obj =
+    rawProfile && typeof rawProfile === "object"
+      ? (rawProfile as Record<string, unknown>)
+      : null;
+
+  const wrapper =
+    obj?.data && typeof obj.data === "object"
+      ? (obj.data as Record<string, unknown>)
+      : obj?.result && typeof obj.result === "object"
+        ? (obj.result as Record<string, unknown>)
+        : obj;
+
+  const rawList =
+    (Array.isArray(wrapper?.favoriteGames) && wrapper.favoriteGames) ||
+    (Array.isArray(wrapper?.games) && wrapper.games) ||
+    (Array.isArray(wrapper?.gameCategories) && wrapper.gameCategories) ||
+    (Array.isArray(wrapper?.favoriteGameIds) && wrapper.favoriteGameIds) ||
+    [];
+
+  const catById = new Map<number, GameCategorySummary>();
+  const catBySlug = new Map<string, GameCategorySummary>();
+  const catByName = new Map<string, GameCategorySummary>();
+
+  for (const c of categories) {
+    if (!c) continue;
+    if (typeof c.id === "number" && Number.isFinite(c.id)) {
+      catById.set(c.id, c);
+    }
+    if (typeof c.slug === "string" && c.slug.trim()) {
+      catBySlug.set(c.slug.trim().toLowerCase(), c);
+    }
+    if (typeof c.name === "string" && c.name.trim()) {
+      catByName.set(c.name.trim().toLowerCase(), c);
+    }
+  }
+
+  const list: GameCategorySummary[] = [];
+  const seenKeys = new Set<string>();
+
+  for (const item of rawList) {
+    if (typeof item === "number" || typeof item === "string") {
+      const id = Number(item);
+      if (!Number.isFinite(id) || id <= 0) continue;
+      const dedupeKey = `id:${id}`;
+      if (seenKeys.has(dedupeKey)) continue;
+      seenKeys.add(dedupeKey);
+
+      const matched = catById.get(id);
+      list.push(
+        matched ?? {
+          id,
+          name: `Game #${id}`,
+        }
+      );
+      continue;
+    }
+
+    if (item && typeof item === "object") {
+      const g = item as Record<string, unknown>;
+      const rawId = g.id ?? g.gameId ?? g.categoryId;
+      const parsedId =
+        rawId !== null && rawId !== undefined && rawId !== ""
+          ? Number(rawId)
+          : NaN;
+
+      const slugStr =
+        typeof g.slug === "string" && g.slug.trim()
+          ? g.slug.trim().toLowerCase()
+          : "";
+      const nameStr =
+        (typeof g.name === "string" && g.name.trim()) ||
+        (typeof g.title === "string" && g.title.trim()) ||
+        "";
+
+      const matched =
+        (Number.isFinite(parsedId) && parsedId > 0
+          ? catById.get(parsedId)
+          : undefined) ||
+        (slugStr ? catBySlug.get(slugStr) : undefined) ||
+        (nameStr ? catByName.get(nameStr.toLowerCase()) : undefined);
+
+      const resolvedId =
+        Number.isFinite(parsedId) && parsedId > 0
+          ? parsedId
+          : typeof matched?.id === "number" && matched.id > 0
+            ? matched.id
+            : null;
+
+      const resolvedName =
+        nameStr ||
+        matched?.name ||
+        (slugStr ? slugStr : "") ||
+        (resolvedId ? `Game #${resolvedId}` : "");
+
+      if (!resolvedName && resolvedId === null) continue;
+
+      const dedupeKey =
+        resolvedId !== null
+          ? `id:${resolvedId}`
+          : `slugOrName:${slugStr || resolvedName.toLowerCase()}`;
+      if (seenKeys.has(dedupeKey)) continue;
+      seenKeys.add(dedupeKey);
+
+      list.push({
+        id: resolvedId as number,
+        name: resolvedName,
+        slug: slugStr || matched?.slug,
+        iconUrl:
+          typeof g.iconUrl === "string" ? g.iconUrl : matched?.iconUrl ?? null,
+        status:
+          typeof g.status === "boolean" ? g.status : matched?.status,
+      });
+    }
+  }
+
+  return list;
+}
+
 export function useProfileSettingsViewModel() {
   const [activeTab, setActiveTab] = useState<SettingsTab>("general");
   const [sessionUser, setSessionUser] = useState<AuthSessionUser | null>(null);
@@ -55,13 +177,24 @@ export function useProfileSettingsViewModel() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const applyProfileToForm = useCallback(
-    (data: ProfileResponse, userFallback: AuthSessionUser | null) => {
+    (
+      data: ProfileResponse,
+      userFallback: AuthSessionUser | null,
+      categories: GameCategorySummary[],
+      fallbackGames?: GameCategorySummary[]
+    ) => {
       setProfile(data);
       setDisplayName(data.displayName ?? userFallback?.username ?? "");
       setAvatarUrl(data.avatarUrl ?? "");
       setBio(data.bio ?? "");
       setSocialLinks(data.socialLinks ?? "");
-      setFavoriteGames(data.favoriteGames ?? []);
+
+      const normalized = normalizeGames(data, categories);
+      if (normalized.length > 0 || fallbackGames === undefined) {
+        setFavoriteGames(normalized);
+      } else {
+        setFavoriteGames(fallbackGames);
+      }
     },
     []
   );
@@ -79,8 +212,11 @@ export function useProfileSettingsViewModel() {
         profileService.getAllGameCategories().catch(() => []),
       ]);
 
-      setAvailableGames(categories);
-      applyProfileToForm(profileData, currentSession);
+      const validCategories = (categories ?? []).filter(
+        (c) => c && typeof c.id === "number" && Number.isFinite(c.id)
+      );
+      setAvailableGames(validCategories);
+      applyProfileToForm(profileData, currentSession, validCategories);
     } catch (err) {
       if (err instanceof ApiError) {
         setErrorMessage(err.message);
@@ -111,7 +247,7 @@ export function useProfileSettingsViewModel() {
 
   const handleCancel = () => {
     if (profile) {
-      applyProfileToForm(profile, sessionUser);
+      applyProfileToForm(profile, sessionUser, availableGames);
     }
     setSelectingGame(false);
     setErrorMessage(null);
@@ -140,18 +276,29 @@ export function useProfileSettingsViewModel() {
       return;
     }
 
+    const validGameIds = favoriteGames
+      .map((g) => g.id)
+      .filter((id): id is number => typeof id === "number" && id > 0);
+
     const payload: UpdateProfileRequest = {
       displayName: trimmedName,
       avatarUrl: avatarUrl.trim() || null,
       bio: bio.trim() || null,
       socialLinks: socialLinks.trim() || null,
-      favoriteGameIds: favoriteGames.map((g) => g.id),
+      favoriteGameIds: validGameIds,
     };
 
     try {
       setSaving(true);
       const updated = await profileService.updateMyProfile(payload);
-      applyProfileToForm(updated, sessionUser);
+      applyProfileToForm(
+        updated,
+        sessionUser,
+        availableGames,
+        validGameIds.length === 0 && favoriteGames.length === 0
+          ? []
+          : favoriteGames
+      );
       setSuccessMessage("Đã lưu thay đổi hồ sơ thành công.");
     } catch (err) {
       if (err instanceof ApiError) {
@@ -165,7 +312,15 @@ export function useProfileSettingsViewModel() {
   };
 
   const unselectedGames = availableGames.filter(
-    (g) => !favoriteGames.some((selected) => selected.id === g.id)
+    (g) =>
+      !favoriteGames.some(
+        (selected) =>
+          (selected.id != null && selected.id === g.id) ||
+          (selected.slug &&
+            g.slug &&
+            selected.slug.toLowerCase() === g.slug.toLowerCase()) ||
+          selected.name.toLowerCase() === g.name.toLowerCase()
+      )
   );
 
   return {

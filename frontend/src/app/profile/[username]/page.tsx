@@ -16,6 +16,10 @@ function PublicProfileContent() {
       profile={vm.profile}
       loading={vm.loading}
       errorMessage={vm.errorMessage}
+      isFollowing={vm.isFollowing}
+      followSubmitting={vm.followSubmitting}
+      followError={vm.followError}
+      onToggleFollow={vm.toggleFollow}
     />
   );
 }

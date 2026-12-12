@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Globe,
@@ -30,7 +30,7 @@ export interface PublicProfileData {
   country?: string;
   language?: string;
   timezone?: string;
-  favoriteGames?: { id: number | string; name: string }[];
+  favoriteGames?: { id: number | string | null | undefined; name: string }[];
   showFollowingList?: boolean;
   showOnlineStatus?: boolean;
   isOnline?: boolean;
@@ -45,6 +45,10 @@ interface PublicProfileViewProps {
   profile?: PublicProfileData | null;
   loading?: boolean;
   errorMessage?: string | null;
+  isFollowing?: boolean;
+  followSubmitting?: boolean;
+  followError?: string | null;
+  onToggleFollow?: () => void;
 }
 
 function parseSocialLinks(raw?: string): string[] {
@@ -60,9 +64,33 @@ export function PublicProfileView({
   profile,
   loading = false,
   errorMessage = null,
+  isFollowing,
+  followSubmitting = false,
+  followError = null,
+  onToggleFollow,
 }: PublicProfileViewProps) {
-  const [isFollowing, setIsFollowing] = useState(false);
+  const [fallbackFollowing, setFallbackFollowing] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  useEffect(() => {
+    if (typeof isFollowing === "boolean") {
+      setFallbackFollowing(isFollowing);
+    }
+  }, [isFollowing]);
+
+  const activeFollowing =
+    typeof isFollowing === "boolean" ? isFollowing : fallbackFollowing;
+
+  const canFollow = !profile?.isOwnProfile;
+
+  const handleFollowClick = () => {
+    if (!canFollow) return;
+    if (onToggleFollow) {
+      onToggleFollow();
+      return;
+    }
+    setFallbackFollowing((prev) => !prev);
+  };
 
   const handleShare = async () => {
     if (typeof window === "undefined" || !navigator?.clipboard) return;
@@ -197,57 +225,70 @@ export function PublicProfileView({
                 </div>
 
                 {/* Actions */}
-                <div className="flex flex-wrap items-center gap-2.5">
-                  {profile?.isOwnProfile && (
-                    <Link
-                      href="/profile/settings"
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#2b312a] bg-[#1c201b] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#242923]"
-                    >
-                      <Settings className="h-3.5 w-3.5" />
-                      <span>Edit profile</span>
-                    </Link>
-                  )}
-
-                  {isCreator && (
-                    <Link
-                      href="/livestreams"
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#3a4a24] bg-[#1e2616] px-3.5 py-2 text-xs font-semibold text-[#c7f44a] hover:bg-[#26311c]"
-                    >
-                      <Radio className="h-3.5 w-3.5" />
-                      <span>Livestreams</span>
-                    </Link>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => setIsFollowing((prev) => !prev)}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition cursor-pointer ${
-                      isFollowing
-                        ? "border border-[#3a4a24] bg-[#202916] text-[#c7f44a]"
-                        : "bg-[#c7f44a] text-[#101210] hover:bg-[#d4fa66]"
-                    }`}
-                  >
-                    {isFollowing ? (
-                      <>
-                        <Check className="h-3.5 w-3.5" />
-                        <span>Following</span>
-                      </>
-                    ) : (
-                      <>
-                        <UserPlus className="h-3.5 w-3.5" />
-                        <span>Follow</span>
-                      </>
+                <div className="flex flex-col items-end gap-2">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {profile?.isOwnProfile && (
+                      <Link
+                        href="/profile/settings"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#2b312a] bg-[#1c201b] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#242923]"
+                      >
+                        <Settings className="h-3.5 w-3.5" />
+                        <span>Edit profile</span>
+                      </Link>
                     )}
-                  </button>
 
-                  <button
-                    type="button"
-                    onClick={handleShare}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#2b312a] bg-[#1c201b] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#242923] cursor-pointer"
-                  >
-                    <Share2 className="h-3.5 w-3.5" />
-                    <span>{copiedLink ? "Copied" : "Share"}</span>
-                  </button>
+                    {isCreator && (
+                      <Link
+                        href="/livestreams"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#3a4a24] bg-[#1e2616] px-3.5 py-2 text-xs font-semibold text-[#c7f44a] hover:bg-[#26311c]"
+                      >
+                        <Radio className="h-3.5 w-3.5" />
+                        <span>Livestreams</span>
+                      </Link>
+                    )}
+
+                    {canFollow && (
+                      <button
+                        type="button"
+                        disabled={followSubmitting}
+                        onClick={handleFollowClick}
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition disabled:opacity-60 cursor-pointer ${
+                          activeFollowing
+                            ? "border border-[#3a4a24] bg-[#202916] text-[#c7f44a]"
+                            : "bg-[#c7f44a] text-[#101210] hover:bg-[#d4fa66]"
+                        }`}
+                      >
+                        {activeFollowing ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" />
+                            <span>
+                              {followSubmitting ? "Updating..." : "Following"}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <UserPlus className="h-3.5 w-3.5" />
+                            <span>
+                              {followSubmitting ? "Following..." : "Follow"}
+                            </span>
+                          </>
+                        )}
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={handleShare}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#2b312a] bg-[#1c201b] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#242923] cursor-pointer"
+                    >
+                      <Share2 className="h-3.5 w-3.5" />
+                      <span>{copiedLink ? "Copied" : "Share"}</span>
+                    </button>
+                  </div>
+
+                  {canFollow && followError && (
+                    <p className="text-xs text-red-400">{followError}</p>
+                  )}
                 </div>
               </div>
             </section>
@@ -275,9 +316,13 @@ export function PublicProfileView({
 
                   {favoriteGames.length > 0 ? (
                     <div className="mt-4 flex flex-wrap gap-2">
-                      {favoriteGames.map((game) => (
+                      {favoriteGames.map((game, index) => (
                         <span
-                          key={game.id}
+                          key={
+                            game.id != null
+                              ? `${game.id}-${index}`
+                              : `game-${game.name}-${index}`
+                          }
                           className="inline-flex items-center rounded-lg border border-[#3a4a24] bg-[#1e2616] px-3 py-1.5 text-xs font-medium text-[#c7f44a]"
                         >
                           {game.name}
@@ -301,9 +346,9 @@ export function PublicProfileView({
                     {profile?.followingCreators &&
                     profile.followingCreators.length > 0 ? (
                       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        {profile.followingCreators.map((creator) => (
+                        {profile.followingCreators.map((creator, index) => (
                           <Link
-                            key={creator.username}
+                            key={`${creator.username}-${index}`}
                             href={`/creators/${creator.username}`}
                             className="flex items-center gap-3 rounded-xl border border-[#242923] bg-[#0f110f] p-3 hover:border-[#3a4a24] transition"
                           >
@@ -384,8 +429,8 @@ export function PublicProfileView({
                   </h3>
                   {links.length > 0 ? (
                     <ul className="mt-4 space-y-2.5 text-xs">
-                      {links.map((url) => (
-                        <li key={url}>
+                      {links.map((url, index) => (
+                        <li key={`${url}-${index}`}>
                           <a
                             href={url.startsWith("http") ? url : `https://${url}`}
                             target="_blank"

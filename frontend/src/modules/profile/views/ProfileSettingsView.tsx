@@ -351,19 +351,25 @@ export function ProfileSettingsView() {
                           Favorite games
                         </label>
                         <div className="mt-2 flex flex-wrap items-center gap-2">
-                          {vm.favoriteGames.map((game) => (
+                          {vm.favoriteGames.map((game, index) => (
                             <span
-                              key={game.id}
+                              key={
+                                game.id != null
+                                  ? `${game.id}-${index}`
+                                  : `fav-${game.name}-${index}`
+                              }
                               className="inline-flex items-center gap-1.5 rounded-lg border border-[#3a4a24] bg-[#1e2616] px-2.5 py-1 text-xs font-medium text-[#c7f44a]"
                             >
                               {game.name}
-                              <button
-                                type="button"
-                                onClick={() => vm.handleRemoveGame(game.id)}
-                                className="hover:text-white cursor-pointer"
-                              >
-                                <X className="h-3 w-3" />
-                              </button>
+                              {game.id != null && (
+                                <button
+                                  type="button"
+                                  onClick={() => vm.handleRemoveGame(game.id)}
+                                  className="hover:text-white cursor-pointer"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              )}
                             </span>
                           ))}
 
@@ -383,8 +389,15 @@ export function ProfileSettingsView() {
                                   ? "Chọn danh mục game..."
                                   : "Đã chọn hết game"}
                               </option>
-                              {vm.unselectedGames.map((g) => (
-                                <option key={g.id} value={g.id}>
+                              {vm.unselectedGames.map((g, index) => (
+                                <option
+                                  key={
+                                    g.id != null
+                                      ? `${g.id}-${index}`
+                                      : `opt-${g.name}-${index}`
+                                  }
+                                  value={g.id ?? ""}
+                                >
                                   {g.name}
                                 </option>
                               ))}
