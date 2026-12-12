@@ -34,6 +34,14 @@ public class Profile extends BaseEntity {
     @Column(name = "social_links", columnDefinition = "TEXT")
     String socialLinks;
 
+    @Column(name = "follower_count", nullable = false)
+    @Builder.Default
+    Long followerCount = 0L;
+
+    @Column(name = "following_count", nullable = false)
+    @Builder.Default
+    Long followingCount = 0L;
+
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(
             name = "profile_favorite_games",
