@@ -60,3 +60,30 @@ export interface UpdateProfileRequest {
   /** Truyền danh sách ID game yêu thích (null = giữ nguyên, [] = xóa hết) */
   favoriteGameIds: number[];
 }
+
+export interface FollowResponse {
+  followerId: number;
+  followingId: number;
+  following: boolean;
+  targetFollowerCount: number;
+  currentFollowingCount: number;
+}
+
+export interface FollowUserItemResponse {
+  accountId: number;
+  username?: string | null;
+  displayName?: string | null;
+  avatarUrl?: string | null;
+  bio?: string | null;
+  followerCount?: number | null;
+  followingCount?: number | null;
+  following?: boolean | null;
+}
+
+export interface PageResponse<T> {
+  content: T[];
+  totalPages: number;
+  totalElements: number;
+  number: number;
+  size: number;
+}

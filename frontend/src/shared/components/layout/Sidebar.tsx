@@ -140,7 +140,7 @@ export function Sidebar({
         </div>
 
         <Link
-          href="/settings/profile"
+          href="profile/settings/"
           title="Cài đặt & trợ giúp"
           className={`pt-4 border-t border-zinc-900 text-sm text-zinc-400 hover:text-white flex items-center ${
             collapsed ? "justify-center px-1" : "gap-2.5 px-2.5"
