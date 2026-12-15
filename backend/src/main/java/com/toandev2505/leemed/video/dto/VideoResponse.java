@@ -19,5 +19,9 @@ public class VideoResponse extends BaseDTO {
     String videoUrl;
     String thumbnailUrl;
     Long gameCategoryId;
+    String gameCategoryName;
+    Integer durationSeconds;
+    Long viewCount;
     VideoStatus status;
 }
+

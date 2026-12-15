@@ -13,9 +13,15 @@ import java.util.List;
 @Mapper(componentModel = "spring")
 public interface PostMapper {
 
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "createdAt", ignore = true)
+    @Mapping(target = "modifiedAt", ignore = true)
     @Mapping(target = "accountId", source = "accountId")
     @Mapping(target = "status", source = "status")
-    @Mapping(target = "content", expression = "java(request.getContent().trim())")
+    @Mapping(
+            target = "content",
+            expression = "java(request.getContent() != null ? request.getContent().trim() : null)"
+    )
     @Mapping(target = "mediaUrls", expression = "java(sanitizeUrls(request.getMediaUrls()))")
     Post toEntity(CreatePostRequest request, Long accountId, PostStatus status);
 

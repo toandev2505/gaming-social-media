@@ -37,5 +37,4 @@ public class Account extends BaseEntity {
     @Builder.Default
     AccountStatus status = AccountStatus.ACTIVE;
 
-
 }

@@ -1,6 +1,9 @@
 package com.toandev2505.leemed.video.internal.service.impl;
 
+import com.toandev2505.leemed.category.entity.GameCategory;
+import com.toandev2505.leemed.category.internal.repository.GameCategoryRepository;
 import com.toandev2505.leemed.core.security.CustomUserDetails;
+import com.toandev2505.leemed.video.config.VideoViewGuard;
 import com.toandev2505.leemed.video.dto.UploadVideoRequest;
 import com.toandev2505.leemed.video.dto.VideoResponse;
 import com.toandev2505.leemed.video.entity.Video;
@@ -8,6 +11,7 @@ import com.toandev2505.leemed.video.entity.VideoStatus;
 import com.toandev2505.leemed.video.internal.repository.VideoRepository;
 import com.toandev2505.leemed.video.internal.service.VideoService;
 import com.toandev2505.leemed.video.mapper.VideoMapper;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -17,19 +21,25 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class VideoServiceImpl implements VideoService {
 
     private final VideoRepository videoRepository;
-
     private final VideoMapper videoMapper;
+    private final VideoViewGuard videoViewGuard;
+    private final GameCategoryRepository gameCategoryRepository;
 
     @Override
     @Transactional
     public VideoResponse uploadVideo(UploadVideoRequest request) {
-
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         CustomUserDetails currentUser = (auth != null && auth.getPrincipal() instanceof CustomUserDetails user)
                 ? user
@@ -38,7 +48,6 @@ public class VideoServiceImpl implements VideoService {
         Long effectiveCreatorId = request.getCreatorId();
         if (currentUser != null) {
             if (effectiveCreatorId == null) {
-                // Frontend không gửi creatorId -> tự lấy ID tài khoản đang đăng nhập
                 effectiveCreatorId = currentUser.getId();
             } else {
                 boolean isAdmin = "ADMIN".equalsIgnoreCase(currentUser.getRole());
@@ -52,17 +61,9 @@ public class VideoServiceImpl implements VideoService {
             throw new IllegalArgumentException("Không xác định được creatorId");
         }
 
-        Video video = Video.builder()
-                .creatorId(effectiveCreatorId)
-                .title(request.getTitle().trim())
-                .description(request.getDescription() != null ? request.getDescription().trim() : null)
-                .videoUrl(request.getVideoUrl().trim())
-                .thumbnailUrl(request.getThumbnailUrl() != null ? request.getThumbnailUrl().trim() : null)
-                .gameCategoryId(request.getGameCategoryId())
-                .status(VideoStatus.PUBLISHED)
-                .build();
-
-        return videoMapper.toResponse(videoRepository.save(video));
+        Video video = videoMapper.toEntity(request, effectiveCreatorId, VideoStatus.PUBLISHED);
+        Video saved = videoRepository.save(video);
+        return enrichCategoryNames(List.of(saved)).get(0);
     }
 
     @Override
@@ -79,13 +80,67 @@ public class VideoServiceImpl implements VideoService {
         } else {
             page = videoRepository.findAllByStatusOrderByCreatedAtDesc(VideoStatus.PUBLISHED, pageable);
         }
-        return page.map(videoMapper::toResponse);
+
+        List<VideoResponse> enriched = enrichCategoryNames(page.getContent());
+        Map<Long, VideoResponse> responseById = enriched.stream()
+                .collect(Collectors.toMap(VideoResponse::getId, Function.identity()));
+
+        return page.map(video -> responseById.getOrDefault(video.getId(), videoMapper.toResponse(video)));
     }
 
     @Override
     public VideoResponse getVideoById(Long id) {
         Video video = videoRepository.findByIdAndStatus(id, VideoStatus.PUBLISHED)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy video với id: " + id));
-        return videoMapper.toResponse(video);
+                .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy video với id: " + id));
+        return enrichCategoryNames(List.of(video)).get(0);
+    }
+
+    @Override
+    @Transactional
+    public void recordView(Long videoId, String viewerKey) {
+        boolean exists = videoRepository.existsByIdAndStatus(videoId, VideoStatus.PUBLISHED);
+        if (!exists) {
+            throw new EntityNotFoundException("Không tìm thấy video id: " + videoId);
+        }
+
+        if (!videoViewGuard.tryAcquireViewSlot(videoId, viewerKey)) {
+            return;
+        }
+
+        int updated = videoRepository.incrementViewCount(videoId);
+        if (updated == 0) {
+            throw new EntityNotFoundException("Không tìm thấy video id: " + videoId);
+        }
+    }
+
+    private List<VideoResponse> enrichCategoryNames(List<Video> videos) {
+        if (videos.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> categoryIds = videos.stream()
+                .map(Video::getGameCategoryId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        Map<Long, String> categoryNameMap = categoryIds.isEmpty()
+                ? Map.of()
+                : gameCategoryRepository.findAllById(categoryIds).stream()
+                .collect(Collectors.toMap(
+                        GameCategory::getId,
+                        GameCategory::getName,
+                        (existing, replacement) -> existing
+                ));
+
+        return videos.stream()
+                .map(video -> {
+                    VideoResponse dto = videoMapper.toResponse(video);
+                    if (video.getGameCategoryId() != null) {
+                        dto.setGameCategoryName(categoryNameMap.get(video.getGameCategoryId()));
+                    }
+                    return dto;
+                })
+                .toList();
     }
 }

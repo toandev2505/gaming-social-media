@@ -1,8 +1,10 @@
 package com.toandev2505.leemed.video.internal.controller;
 
+import com.toandev2505.leemed.video.config.VideoViewGuard;
 import com.toandev2505.leemed.video.dto.UploadVideoRequest;
 import com.toandev2505.leemed.video.dto.VideoResponse;
 import com.toandev2505.leemed.video.internal.service.VideoService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.*;
 public class VideoController {
 
     private final VideoService videoService;
+    private final VideoViewGuard videoViewGuard;
 
     // 1. Tạo / đăng video (nhận metadata + videoUrl / thumbnailUrl)
     @PostMapping
@@ -43,4 +46,12 @@ public class VideoController {
     public ResponseEntity<VideoResponse> getVideoById(@PathVariable Long id) {
         return ResponseEntity.ok(videoService.getVideoById(id));
     }
+
+    @PostMapping("/{id}/view")
+    public ResponseEntity<Void> recordView(@PathVariable Long id, HttpServletRequest request) {
+        String viewerKey = videoViewGuard.resolveViewerKey(request);
+        videoService.recordView(id, viewerKey);
+        return ResponseEntity.ok().build();
+    }
+
 }

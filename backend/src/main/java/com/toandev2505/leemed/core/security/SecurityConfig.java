@@ -52,6 +52,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/profiles/username/**",
                                 "/api/v1/profiles/{accountId}").permitAll()
 
+                        .requestMatchers(HttpMethod.POST, "/api/v1/videos/*/view").permitAll()
                         // 2. Admin-only endpoints
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
 
