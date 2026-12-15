@@ -154,9 +154,16 @@ export function usePublicProfileViewModel(username: string) {
 
       const data: ProfileResponse =
         await profileService.getProfileByUsername(cleanUsername);
+      const rawData = data as ProfileResponse & {
+        id?: number | string;
+        status?: string | null;
+        accountStatus?: string | null;
+        isBanned?: boolean;
+        banned?: boolean;
+      };
 
       const targetId =
-        parsePositiveInt(data.accountId) ?? Number(data.accountId);
+        parsePositiveInt(rawData.accountId) ?? Number(rawData.accountId);
       const isOwn =
         (currentAccountId !== null && currentAccountId === targetId) ||
         (Boolean(sessionUsername) &&
@@ -222,14 +229,17 @@ export function usePublicProfileViewModel(username: string) {
       setIsFollowing(currentlyFollowing);
 
       const mapped: PublicProfileData = {
-        accountId: data.accountId,
+        id: rawData.id,
+        accountId: rawData.accountId,
         username: cleanUsername,
-        displayName: data.displayName ?? undefined,
+        displayName: rawData.displayName ?? undefined,
         role: isOwn ? currentUser.role || undefined : undefined,
-        avatarUrl: data.avatarUrl ?? undefined,
-        bio: data.bio ?? undefined,
-        socialLinks: data.socialLinks ?? undefined,
-        favoriteGames: (data.favoriteGames ?? []).map((g) => ({
+        status: rawData.status ?? rawData.accountStatus ?? undefined,
+        isBanned: rawData.isBanned ?? rawData.banned ?? undefined,
+        avatarUrl: rawData.avatarUrl ?? undefined,
+        bio: rawData.bio ?? undefined,
+        socialLinks: rawData.socialLinks ?? undefined,
+        favoriteGames: (rawData.favoriteGames ?? []).map((g) => ({
           id: g.id,
           name: g.name,
         })),

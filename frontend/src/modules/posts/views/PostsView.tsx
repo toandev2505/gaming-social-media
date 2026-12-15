@@ -13,7 +13,11 @@ import {
   ChevronRight,
   LogIn,
 } from "lucide-react";
-import { InteractionPanel } from "@/modules/interactions/views/InteractionPanel";
+import {
+  InteractionPanel,
+  ReportTargetPayload,
+} from "@/modules/interactions/views/InteractionPanel";
+import { ReportModal } from "@/modules/reports/views/ReportModal";
 import { Header } from "@/shared/components/layout/Header";
 import { Sidebar } from "@/shared/components/layout/Sidebar";
 import { Footer } from "@/shared/components/layout/Footer";
@@ -55,6 +59,9 @@ export function PostsView() {
   const [inlinePrompt, setInlinePrompt] = useState("");
   const [origin, setOrigin] = useState("");
   const [mounted, setMounted] = useState(false);
+  const [reportTarget, setReportTarget] = useState<ReportTargetPayload | null>(
+    null
+  );
 
   useEffect(() => {
     setMounted(true);
@@ -106,9 +113,12 @@ export function PostsView() {
           {/* Center Feed (8 cols) */}
           <div className="xl:col-span-8 space-y-5">
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-white">Bài viết</h1>
+              <h1 className="text-2xl font-bold tracking-tight text-white">
+                Bài viết
+              </h1>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Những khoảnh khắc đáng nhớ, cập nhật mới và cuộc trò chuyện từ cộng đồng.
+                Những khoảnh khắc đáng nhớ, cập nhật mới và cuộc trò chuyện từ
+                cộng đồng.
               </p>
             </div>
 
@@ -372,6 +382,9 @@ export function PostsView() {
                         initialComments={post.commentsCount}
                         initialShares={0}
                         shareUrl={shareUrl}
+                        targetType="POST"
+                        targetTitle={post.content.slice(0, 60) || authorName}
+                        onReport={setReportTarget}
                       />
                     </article>
                   );
@@ -383,7 +396,8 @@ export function PostsView() {
             {vm.totalPages > 1 && (
               <div className="flex items-center justify-between pt-2 text-xs text-zinc-400">
                 <span>
-                  Trang {vm.page + 1} / {vm.totalPages} ({vm.totalElements} bài viết)
+                  Trang {vm.page + 1} / {vm.totalPages} ({vm.totalElements} bài
+                  viết)
                 </span>
                 <div className="flex items-center gap-2">
                   <button
@@ -413,7 +427,9 @@ export function PostsView() {
           <aside className="xl:col-span-4 space-y-5">
             <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950 p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-white">Đang phát trên LeeMed</h3>
+                <h3 className="text-sm font-semibold text-white">
+                  Đang phát trên LeeMed
+                </h3>
                 <span className="text-[11px] text-[#b8f53b]">Xem tất cả</span>
               </div>
               <div className="space-y-2.5 text-xs">
@@ -442,19 +458,25 @@ export function PostsView() {
             </div>
 
             <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950 p-4 space-y-3">
-              <h3 className="text-sm font-semibold text-white">Kênh đã đăng ký</h3>
+              <h3 className="text-sm font-semibold text-white">
+                Kênh đã đăng ký
+              </h3>
               <div className="space-y-2.5 text-xs">
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="font-medium text-white">shroud</p>
-                    <p className="text-[11px] text-zinc-500">Đã đăng ký · Đang phát trực tiếp</p>
+                    <p className="text-[11px] text-zinc-500">
+                      Đã đăng ký · Đang phát trực tiếp
+                    </p>
                   </div>
                   <span className="w-2 h-2 rounded-full bg-[#b8f53b]" />
                 </div>
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="font-medium text-white">pokimane</p>
-                    <p className="text-[11px] text-zinc-500">Đã đăng ký · Đang phát trực tiếp</p>
+                    <p className="text-[11px] text-zinc-500">
+                      Đã đăng ký · Đang phát trực tiếp
+                    </p>
                   </div>
                   <span className="w-2 h-2 rounded-full bg-[#b8f53b]" />
                 </div>
@@ -462,8 +484,12 @@ export function PostsView() {
             </div>
 
             <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950 p-4 space-y-3">
-              <h3 className="text-sm font-semibold text-white">Tìm cộng đồng của bạn</h3>
-              <p className="text-[11px] text-zinc-500">Thế giới rộng lớn, đồng đội tuyệt vời.</p>
+              <h3 className="text-sm font-semibold text-white">
+                Tìm cộng đồng của bạn
+              </h3>
+              <p className="text-[11px] text-zinc-500">
+                Thế giới rộng lớn, đồng đội tuyệt vời.
+              </p>
               <div className="space-y-2.5 text-xs">
                 <div className="flex items-center justify-between">
                   <div>
@@ -646,6 +672,17 @@ export function PostsView() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Modal báo cáo dùng chung */}
+      {reportTarget && (
+        <ReportModal
+          open={Boolean(reportTarget)}
+          targetId={reportTarget.targetId}
+          targetType={reportTarget.targetType}
+          targetTitle={reportTarget.title}
+          onClose={() => setReportTarget(null)}
+        />
       )}
     </div>
   );

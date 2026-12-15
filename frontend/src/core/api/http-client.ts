@@ -1,4 +1,5 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
 
 export class ApiError extends Error {
   status: number;
@@ -16,12 +17,17 @@ function getAuthHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-export async function getJson<TResponse>(path: string): Promise<TResponse> {
+async function requestJson<TResponse>(
+  path: string,
+  init: RequestInit,
+  fallbackMessage: string
+): Promise<TResponse> {
   const res = await fetch(`${API_BASE_URL}${path}`, {
-    method: "GET",
+    ...init,
     headers: {
       "Content-Type": "application/json",
       ...getAuthHeaders(),
+      ...(init.headers ?? {}),
     },
     credentials: "include",
     cache: "no-store",
@@ -30,90 +36,69 @@ export async function getJson<TResponse>(path: string): Promise<TResponse> {
   const data = await res.json().catch(() => null);
 
   if (!res.ok) {
-    const message =
-      data?.message || data?.detail || "Không thể tải dữ liệu từ máy chủ.";
+    const message = data?.message || data?.detail || fallbackMessage;
     throw new ApiError(message, res.status);
   }
 
   return data as TResponse;
 }
 
-export async function postJson<TResponse, TBody>(
+export function getJson<TResponse>(path: string): Promise<TResponse> {
+  return requestJson<TResponse>(
+    path,
+    { method: "GET" },
+    "Không thể tải dữ liệu từ máy chủ."
+  );
+}
+
+export function postJson<TResponse, TBody>(
   path: string,
   body: TBody
 ): Promise<TResponse> {
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...getAuthHeaders(),
+  return requestJson<TResponse>(
+    path,
+    {
+      method: "POST",
+      body: JSON.stringify(body),
     },
-    credentials: "include",
-    body: JSON.stringify(body),
-  });
-
-  const data = await res.json().catch(() => null);
-
-  if (!res.ok) {
-    const message =
-      data?.message ||
-      data?.detail ||
-      `Yêu cầu thất bại (mã ${res.status}). Vui lòng thử lại.`;
-    throw new ApiError(message, res.status);
-  }
-
-  return data as TResponse;
+    "Yêu cầu thất bại. Vui lòng thử lại."
+  );
 }
 
-export async function putJson<TResponse, TBody>(
+export function putJson<TResponse, TBody>(
   path: string,
   body: TBody
 ): Promise<TResponse> {
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      ...getAuthHeaders(),
+  return requestJson<TResponse>(
+    path,
+    {
+      method: "PUT",
+      body: JSON.stringify(body),
     },
-    credentials: "include",
-    body: JSON.stringify(body),
-  });
-
-  const data = await res.json().catch(() => null);
-
-  if (!res.ok) {
-    const message =
-      data?.message ||
-      data?.detail ||
-      `Cập nhật thất bại (mã ${res.status}). Vui lòng thử lại.`;
-    throw new ApiError(message, res.status);
-  }
-
-  return data as TResponse;
+    "Cập nhật thất bại. Vui lòng thử lại."
+  );
 }
 
-export async function deleteJson<TResponse>(path: string): Promise<TResponse> {
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    method: "DELETE",
-    headers: {
-      "Content-Type": "application/json",
-      ...getAuthHeaders(),
+export function patchJson<TResponse, TBody>(
+  path: string,
+  body: TBody
+): Promise<TResponse> {
+  return requestJson<TResponse>(
+    path,
+    {
+      method: "PATCH",
+      body: JSON.stringify(body),
     },
-    credentials: "include",
-    cache: "no-store",
-  });
+    "Cập nhật trạng thái thất bại. Vui lòng thử lại."
+  );
+}
 
-  const data = await res.json().catch(() => null);
-
-  if (!res.ok) {
-    const message =
-      data?.message ||
-      data?.detail ||
-      `Yêu cầu xóa thất bại (mã ${res.status}). Vui lòng thử lại.`;
-    throw new ApiError(message, res.status);
-  }
-
-  return data as TResponse;
+export function deleteJson<TResponse>(path: string): Promise<TResponse> {
+  return requestJson<TResponse>(
+    path,
+    { method: "DELETE" },
+    "Yêu cầu xóa thất bại. Vui lòng thử lại."
+  );
 }
 
 export async function deleteRequest(path: string): Promise<void> {

@@ -8,19 +8,81 @@ import {
   ChevronLeft,
   ChevronRight,
   MoreHorizontal,
+  Share2,
+  Flag,
 } from "lucide-react";
 import { canUploadVideoByRole, getStoredSession } from "@/modules/auth/models/auth.session";
-import { InteractionPanel } from "@/modules/interactions/views/InteractionPanel";
+import { ReportTargetPayload } from "@/modules/interactions/views/InteractionPanel";
+import { ReportModal } from "@/modules/reports/views/ReportModal";
 import { Header } from "@/shared/components/layout/Header";
 import { Sidebar } from "@/shared/components/layout/Sidebar";
 import { Footer } from "@/shared/components/layout/Footer";
 import { useVideoListViewModel } from "../viewmodels/useVideoListViewModel";
 import { UploadVideoModal } from "./UploadVideoModal";
 
+const BANNED_STATUSES = new Set([
+  "BANNED",
+  "BAN",
+  "SUSPENDED",
+  "DISABLED",
+  "LOCKED",
+  "DEACTIVATED",
+  "INACTIVE",
+  "DELETED",
+  "HIDDEN",
+  "REMOVED",
+]);
+
+function isVideoHidden(video: unknown): boolean {
+  if (!video || typeof video !== "object") return false;
+  const item = video as Record<string, unknown>;
+
+  if (item.isHidden === true || item.isAuthorBanned === true || item.authorBanned === true) {
+    return true;
+  }
+
+  for (const key of ["status", "authorStatus", "accountStatus", "creatorStatus"]) {
+    const val = item[key];
+    if (typeof val === "string" && BANNED_STATUSES.has(val.trim().toUpperCase())) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function getVideoCategoryName(
+  video: unknown,
+  categories: Array<{ id?: number | string | null; label?: string; name?: string }>
+): string {
+  if (!video || typeof video !== "object") return "Cộng đồng Game";
+  const item = video as Record<string, unknown>;
+
+  if (typeof item.gameCategoryName === "string" && item.gameCategoryName.trim().length > 0) {
+    return item.gameCategoryName.trim();
+  }
+
+  const rawCatId = item.gameCategoryId ?? item.categoryId;
+  if (rawCatId != null && String(rawCatId).trim() !== "") {
+    const matched = categories.find(
+      (c) => c.id != null && String(c.id) === String(rawCatId)
+    );
+    const matchedName = matched?.label || matched?.name;
+    if (typeof matchedName === "string" && matchedName.trim().length > 0) {
+      return matchedName.trim();
+    }
+  }
+
+  return "Cộng đồng Game";
+}
+
 export function VideosView() {
   const vm = useVideoListViewModel(9);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [canUploadVideo, setCanUploadVideo] = useState(false);
+  const [reportTarget, setReportTarget] = useState<ReportTargetPayload | null>(null);
+  const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
+  const [copiedNotice, setCopiedNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const syncRole = () => {
@@ -32,8 +94,66 @@ export function VideosView() {
     return () => window.removeEventListener("storage", syncRole);
   }, []);
 
+  useEffect(() => {
+    if (!openMenuKey) return;
+    const handleDocClick = () => setOpenMenuKey(null);
+    document.addEventListener("click", handleDocClick);
+    return () => document.removeEventListener("click", handleDocClick);
+  }, [openMenuKey]);
+
+  const visibleVideos = vm.feedVideos.filter((video) => !isVideoHidden(video));
   const combinedError = vm.errorMessage || vm.interactions.errorMessage;
-  const featuredVideo = vm.trendingVideo;
+  const featuredVideo = visibleVideos[0] ?? null;
+  const categoryLookup = [
+    ...(vm.selectableCategories ?? []),
+    ...(vm.quickCategories ?? []),
+  ];
+
+  const handleShareVideo = async (
+    menuKey: string,
+    videoId: string | number,
+    numericId?: number | null
+  ) => {
+    setOpenMenuKey(null);
+    const url =
+      typeof window !== "undefined"
+        ? `${window.location.origin}/videos/${videoId}`
+        : undefined;
+
+    if (numericId != null && typeof vm.interactions.shareTarget === "function") {
+      vm.interactions.shareTarget(numericId, url);
+      return;
+    }
+
+    if (url && typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(url);
+        setCopiedNotice("Đã sao chép liên kết video.");
+        window.setTimeout(() => setCopiedNotice(null), 2500);
+      } catch {
+        // Bỏ qua nếu trình duyệt chặn clipboard
+      }
+    }
+    void menuKey;
+  };
+
+  const handleOpenReport = (
+    videoId: string | number,
+    numericId: number | null | undefined,
+    title?: string
+  ) => {
+    setOpenMenuKey(null);
+    const resolvedId =
+      typeof numericId === "number" && Number.isFinite(numericId)
+        ? numericId
+        : Number(videoId);
+    if (!Number.isFinite(resolvedId)) return;
+    setReportTarget({
+      targetId: resolvedId,
+      targetType: "VIDEO",
+      title,
+    });
+  };
 
   return (
     <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col">
@@ -106,9 +226,9 @@ export function VideosView() {
               </div>
             )}
 
-            {vm.interactions.feedbackMessage && (
+            {(vm.interactions.feedbackMessage || copiedNotice) && (
               <div className="p-3.5 rounded-xl bg-[#b8f53b]/10 border border-[#b8f53b]/30 text-xs text-[#b8f53b]">
-                {vm.interactions.feedbackMessage}
+                {vm.interactions.feedbackMessage || copiedNotice}
               </div>
             )}
 
@@ -124,7 +244,7 @@ export function VideosView() {
                   ))}
                 </div>
               </div>
-            ) : vm.feedVideos.length === 0 ? (
+            ) : visibleVideos.length === 0 ? (
               <div className="p-10 rounded-2xl border border-zinc-800 bg-zinc-950 text-center space-y-2">
                 <p className="text-sm text-zinc-300">Không tìm thấy video nào.</p>
               </div>
@@ -162,11 +282,64 @@ export function VideosView() {
                         <div className="space-y-2.5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="inline-block px-2 py-0.5 rounded bg-[#b8f53b]/15 text-[#b8f53b] text-[10px] font-semibold uppercase tracking-wider">
-                              #1 THỊNH HÀNH · {featuredVideo.gameCategoryName}
+                              #1 THỊNH HÀNH · {getVideoCategoryName(featuredVideo, categoryLookup)}
                             </span>
-                            <span className="text-[11px] text-zinc-500">
-                              {featuredVideo.createdAtText}
-                            </span>
+                            <div className="relative flex items-center gap-2">
+                              <span className="text-[11px] text-zinc-500">
+                                {featuredVideo.createdAtText}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOpenMenuKey((prev) =>
+                                    prev === `featured-${featuredVideo.id}`
+                                      ? null
+                                      : `featured-${featuredVideo.id}`
+                                  );
+                                }}
+                                aria-label="Tùy chọn video"
+                                className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900 transition cursor-pointer"
+                              >
+                                <MoreHorizontal className="w-4 h-4" />
+                              </button>
+
+                              {openMenuKey === `featured-${featuredVideo.id}` && (
+                                <div
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="absolute right-0 top-7 z-20 w-36 rounded-xl border border-zinc-800 bg-zinc-950 py-1 shadow-xl text-xs"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleShareVideo(
+                                        `featured-${featuredVideo.id}`,
+                                        featuredVideo.id,
+                                        featuredVideo.numericId
+                                      )
+                                    }
+                                    className="w-full px-3 py-1.5 text-left text-zinc-200 hover:bg-zinc-900 inline-flex items-center gap-2 cursor-pointer"
+                                  >
+                                    <Share2 className="w-3.5 h-3.5 text-zinc-400" />
+                                    <span>Chia sẻ</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleOpenReport(
+                                        featuredVideo.id,
+                                        featuredVideo.numericId,
+                                        featuredVideo.title
+                                      )
+                                    }
+                                    className="w-full px-3 py-1.5 text-left text-red-400 hover:bg-zinc-900 inline-flex items-center gap-2 cursor-pointer"
+                                  >
+                                    <Flag className="w-3.5 h-3.5" />
+                                    <span>Báo cáo</span>
+                                  </button>
+                                </div>
+                              )}
+                            </div>
                           </div>
 
                           <Link
@@ -191,37 +364,20 @@ export function VideosView() {
                           </div>
                         </div>
 
-                        <div className="space-y-3">
-                          <div className="flex flex-wrap items-center gap-3">
-                            <Link
-                              href={`/videos/${featuredVideo.id}`}
-                              className="h-8 px-3.5 rounded-lg bg-[#b8f53b] hover:bg-[#c6ff4d] text-zinc-950 font-semibold text-xs inline-flex items-center gap-1.5 transition"
-                            >
-                              <Play className="w-3.5 h-3.5 fill-zinc-950" />
-                              <span>Xem video</span>
-                            </Link>
-                            <Link
-                              href={`/videos/${featuredVideo.id}`}
-                              className="text-[11px] text-zinc-400 hover:text-white transition"
-                            >
-                              Mở trang xem chi tiết →
-                            </Link>
-                          </div>
-
-                          {featuredVideo.numericId != null && (
-                            <InteractionPanel
-                              targetId={featuredVideo.numericId}
-                              vm={vm.interactions}
-                              initialLikes={featuredVideo.likesCount}
-                              initialComments={featuredVideo.commentsCount}
-                              initialShares={featuredVideo.sharesCount}
-                              shareUrl={
-                                typeof window !== "undefined"
-                                  ? `${window.location.origin}/videos/${featuredVideo.id}`
-                                  : undefined
-                              }
-                            />
-                          )}
+                        <div className="flex flex-wrap items-center gap-3 pt-1">
+                          <Link
+                            href={`/videos/${featuredVideo.id}`}
+                            className="h-8 px-3.5 rounded-lg bg-[#b8f53b] hover:bg-[#c6ff4d] text-zinc-950 font-semibold text-xs inline-flex items-center gap-1.5 transition"
+                          >
+                            <Play className="w-3.5 h-3.5 fill-zinc-950" />
+                            <span>Xem video</span>
+                          </Link>
+                          <Link
+                            href={`/videos/${featuredVideo.id}`}
+                            className="text-[11px] text-zinc-400 hover:text-white transition"
+                          >
+                            Mở trang xem chi tiết →
+                          </Link>
                         </div>
                       </div>
                     </div>
@@ -236,15 +392,12 @@ export function VideosView() {
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {vm.feedVideos.map((video) => {
-                      const shareUrl =
-                        typeof window !== "undefined"
-                          ? `${window.location.origin}/videos/${video.id}`
-                          : undefined;
+                    {visibleVideos.map((video, idx) => {
+                      const menuKey = `item-${video.id}-${idx}`;
 
                       return (
                         <article
-                          key={video.id}
+                          key={menuKey}
                           className="rounded-2xl border border-zinc-800/80 bg-zinc-950 p-3.5 flex flex-col justify-between gap-3"
                         >
                           <div className="space-y-2.5">
@@ -272,28 +425,55 @@ export function VideosView() {
                               >
                                 {video.title}
                               </Link>
-                              <div className="flex items-center justify-between gap-1 text-[10px] text-zinc-400">
+                              <div className="relative flex items-center justify-between gap-1 text-[10px] text-zinc-400">
                                 <span className="truncate">
-                                  {video.creatorName} · {video.gameCategoryName}
+                                  {video.creatorName} · {getVideoCategoryName(video, categoryLookup)}
                                 </span>
-                                <MoreHorizontal className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setOpenMenuKey((prev) => (prev === menuKey ? null : menuKey));
+                                  }}
+                                  aria-label="Tùy chọn video"
+                                  className="p-0.5 rounded text-zinc-500 hover:text-white hover:bg-zinc-900 shrink-0 transition cursor-pointer"
+                                >
+                                  <MoreHorizontal className="w-3.5 h-3.5" />
+                                </button>
+
+                                {openMenuKey === menuKey && (
+                                  <div
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="absolute right-0 top-5 z-20 w-36 rounded-xl border border-zinc-800 bg-zinc-950 py-1 shadow-xl text-xs"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void handleShareVideo(menuKey, video.id, video.numericId)
+                                      }
+                                      className="w-full px-3 py-1.5 text-left text-zinc-200 hover:bg-zinc-900 inline-flex items-center gap-2 cursor-pointer"
+                                    >
+                                      <Share2 className="w-3.5 h-3.5 text-zinc-400" />
+                                      <span>Chia sẻ</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleOpenReport(video.id, video.numericId, video.title)
+                                      }
+                                      className="w-full px-3 py-1.5 text-left text-red-400 hover:bg-zinc-900 inline-flex items-center gap-2 cursor-pointer"
+                                    >
+                                      <Flag className="w-3.5 h-3.5" />
+                                      <span>Báo cáo</span>
+                                    </button>
+                                  </div>
+                                )}
                               </div>
                               <p className="text-[10px] text-zinc-500">
                                 {video.viewsText} · {video.createdAtText}
                               </p>
                             </div>
                           </div>
-
-                          {video.numericId != null && (
-                            <InteractionPanel
-                              targetId={video.numericId}
-                              vm={vm.interactions}
-                              initialLikes={video.likesCount}
-                              initialComments={video.commentsCount}
-                              initialShares={video.sharesCount}
-                              shareUrl={shareUrl}
-                            />
-                          )}
                         </article>
                       );
                     })}
@@ -425,6 +605,16 @@ export function VideosView() {
           vm.refresh();
         }}
       />
+
+      {reportTarget && (
+        <ReportModal
+          open={Boolean(reportTarget)}
+          targetId={reportTarget.targetId}
+          targetType={reportTarget.targetType}
+          targetTitle={reportTarget.title}
+          onClose={() => setReportTarget(null)}
+        />
+      )}
     </div>
   );
 }

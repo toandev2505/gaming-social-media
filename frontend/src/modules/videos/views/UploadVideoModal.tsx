@@ -1,4 +1,3 @@
-// frontend/src/modules/videos/views/UploadVideoModal.tsx
 "use client";
 
 import { X } from "lucide-react";
@@ -91,6 +90,21 @@ export function UploadVideoModal({ open, onClose, onCreated }: UploadVideoModalP
                 className="w-full h-10 px-3.5 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white focus:outline-none focus:border-[#b8f53b]"
               />
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-zinc-300">
+              Thời lượng (giây - durationSeconds)
+            </label>
+            <input
+              type="number"
+              min={0}
+              step={1}
+              value={vm.durationSeconds}
+              onChange={(e) => vm.setDurationSeconds(e.target.value)}
+              placeholder="300"
+              className="w-full h-10 px-3.5 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white focus:outline-none focus:border-[#b8f53b]"
+            />
           </div>
 
           <div className="space-y-1.5">
