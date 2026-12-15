@@ -1,4 +1,3 @@
-// frontend/src/modules/videos/models/video.service.ts
 import { getJson, postJson } from "@/core/api/http-client";
 import {
   SpringPage,
@@ -33,5 +32,10 @@ export const videoService = {
   // 3. Chi tiết 1 video theo id
   getVideoById(id: number | string): Promise<VideoResponse> {
     return getJson<VideoResponse>(`${BASE_PATH}/${id}`);
+  },
+
+  // 4. Ghi nhận lượt xem video (khớp recordView bên BE)
+  recordView(id: number | string): Promise<void> {
+    return postJson<void, undefined>(`${BASE_PATH}/${id}/view`, undefined);
   },
 };

@@ -1,4 +1,3 @@
-// frontend/src/modules/videos/viewmodels/useVideoListViewModel.ts
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -21,7 +20,9 @@ export interface VideoCardVM {
   description: string;
   videoUrl: string;
   thumbnailUrl: string;
+  durationSeconds: number | null;
   durationText: string;
+  viewCount: number;
   viewsText: string;
   creatorName: string;
   gameCategoryName: string;
@@ -37,27 +38,55 @@ function parseNumericId(id: number | string): number | null {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
-function formatDuration(seconds?: number, label?: string): string {
-  if (label) return label;
-  if (!seconds || seconds <= 0) return "05:00";
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+function formatDuration(seconds?: number | null, label?: string): string {
+  const trimmedLabel = label?.trim();
+  if (trimmedLabel) return trimmedLabel;
+  if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds <= 0) {
+    return "05:00";
+  }
+  const totalSec = Math.floor(seconds);
+  const hours = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  const pad2 = (n: number) => String(n).padStart(2, "0");
+
+  if (hours > 0) {
+    return `${hours}:${pad2(mins)}:${pad2(secs)}`;
+  }
+  return `${pad2(mins)}:${pad2(secs)}`;
 }
 
-function formatViews(views?: number): string {
-  if (views == null) return "Mới đăng";
-  if (views >= 1_000_000) return `${(views / 1_000_000).toFixed(1)}M lượt xem`;
-  if (views >= 1_000) return `${(views / 1_000).toFixed(1)}K lượt xem`;
-  return `${views} lượt xem`;
+function formatViews(viewCount?: number | null, legacyViews?: number | null): string {
+  const count =
+    typeof viewCount === "number" && Number.isFinite(viewCount)
+      ? Math.max(0, Math.floor(viewCount))
+      : typeof legacyViews === "number" && Number.isFinite(legacyViews)
+        ? Math.max(0, Math.floor(legacyViews))
+        : 0;
+
+  if (count >= 1_000_000) {
+    return `${(count / 1_000_000).toFixed(1)}M lượt xem`;
+  }
+  if (count >= 1_000) {
+    return `${(count / 1_000).toFixed(1)}K lượt xem`;
+  }
+  return `${count} lượt xem`;
 }
 
 function formatRelativeTime(iso?: string): string {
   if (!iso) return "Vừa xong";
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "Vừa xong";
-  const diffHours = Math.max(1, Math.floor((Date.now() - date.getTime()) / 3_600_000));
+
+  const diffSeconds = Math.floor((Date.now() - date.getTime()) / 1000);
+  if (diffSeconds < 60) return "Vừa xong";
+
+  const diffMinutes = Math.floor(diffSeconds / 60);
+  if (diffMinutes < 60) return `${diffMinutes} phút trước`;
+
+  const diffHours = Math.floor(diffMinutes / 60);
   if (diffHours < 24) return `${diffHours} giờ trước`;
+
   const diffDays = Math.floor(diffHours / 24);
   return `${diffDays} ngày trước`;
 }
@@ -69,6 +98,18 @@ function mapToCardVM(item: VideoResponse): VideoCardVM {
     sharesCount?: number;
   };
 
+  const resolvedViewCount =
+    typeof item.viewCount === "number" && Number.isFinite(item.viewCount)
+      ? Math.max(0, Math.floor(item.viewCount))
+      : typeof item.views === "number" && Number.isFinite(item.views)
+        ? Math.max(0, Math.floor(item.views))
+        : 0;
+
+  const resolvedDurationSeconds =
+    typeof item.durationSeconds === "number" && Number.isFinite(item.durationSeconds)
+      ? Math.max(0, Math.floor(item.durationSeconds))
+      : null;
+
   return {
     id: item.id,
     numericId: parseNumericId(item.id),
@@ -76,11 +117,13 @@ function mapToCardVM(item: VideoResponse): VideoCardVM {
     description: item.description || "Video highlight & chia sẻ từ cộng đồng LeeMed.",
     videoUrl: item.videoUrl,
     thumbnailUrl: item.thumbnailUrl || "/images/video-placeholder.jpg",
-    durationText: formatDuration(item.durationSeconds, item.durationLabel),
-    viewsText: formatViews(item.views),
+    durationSeconds: resolvedDurationSeconds,
+    durationText: formatDuration(resolvedDurationSeconds, item.durationLabel),
+    viewCount: resolvedViewCount,
+    viewsText: formatViews(item.viewCount, item.views),
     creatorName: item.creatorName || `Creator #${item.creatorId ?? "LeeMed"}`,
     gameCategoryName: item.gameCategoryName || "Cộng đồng Game",
-    createdAtText: formatRelativeTime(item.createdAt),
+    createdAtText: formatRelativeTime(item.createdAt ?? item.modifiedAt),
     likesCount: raw.likesCount ?? 0,
     commentsCount: raw.commentsCount ?? 0,
     sharesCount: raw.sharesCount ?? 0,

@@ -14,16 +14,26 @@ import {
   Radio,
   Settings,
   CircleDot,
+  Flag,
+  Ban,
+  ArrowLeft,
 } from "lucide-react";
+import { ReportModal } from "@/modules/reports/views/ReportModal";
 import { Header } from "@/shared/components/layout/Header";
 import { Sidebar } from "@/shared/components/layout/Sidebar";
 import { Footer } from "@/shared/components/layout/Footer";
 
 export interface PublicProfileData {
+  id?: number | string;
   accountId?: number | string;
   username: string;
   displayName?: string;
   role?: string;
+  status?: string;
+  accountStatus?: string;
+  isBanned?: boolean;
+  banned?: boolean;
+  isActive?: boolean;
   avatarUrl?: string;
   bio?: string;
   socialLinks?: string;
@@ -51,12 +61,68 @@ interface PublicProfileViewProps {
   onToggleFollow?: () => void;
 }
 
+const DEACTIVATED_STATUSES = new Set([
+  "BANNED",
+  "BAN",
+  "SUSPENDED",
+  "DISABLED",
+  "LOCKED",
+  "DEACTIVATED",
+  "INACTIVE",
+  "DELETED",
+]);
+
+function isAccountDeactivated(
+  profile?: PublicProfileData | null,
+  errorMessage?: string | null
+): boolean {
+  if (errorMessage) {
+    const normalizedErr = errorMessage.toLowerCase();
+    if (
+      normalizedErr.includes("banned") ||
+      normalizedErr.includes("suspended") ||
+      normalizedErr.includes("ngừng hoạt động") ||
+      normalizedErr.includes("bị khóa")
+    ) {
+      return true;
+    }
+  }
+
+  if (!profile) return false;
+  if (profile.isBanned === true || profile.banned === true) return true;
+  if (profile.isActive === false) return true;
+
+  const rawStatus = (profile.status || profile.accountStatus || "")
+    .trim()
+    .toUpperCase();
+  return rawStatus ? DEACTIVATED_STATUSES.has(rawStatus) : false;
+}
+
 function parseSocialLinks(raw?: string): string[] {
   if (!raw) return [];
   return raw
     .split(/[,\n]/)
     .map((item) => item.trim())
     .filter(Boolean);
+}
+
+function resolveNumericId(value?: number | string | null): number | null {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    return value;
+  }
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value.trim());
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return null;
+}
+
+function fallbackIdFromHandle(handle: string): number {
+  let hash = 0;
+  for (let i = 0; i < handle.length; i += 1) {
+    hash = (hash * 31 + handle.charCodeAt(i)) % 1_000_000_007;
+  }
+  return hash > 0 ? hash : 1;
 }
 
 export function PublicProfileView({
@@ -71,6 +137,7 @@ export function PublicProfileView({
 }: PublicProfileViewProps) {
   const [fallbackFollowing, setFallbackFollowing] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
 
   useEffect(() => {
     if (typeof isFollowing === "boolean") {
@@ -81,7 +148,25 @@ export function PublicProfileView({
   const activeFollowing =
     typeof isFollowing === "boolean" ? isFollowing : fallbackFollowing;
 
-  const canFollow = !profile?.isOwnProfile;
+  const displayName = profile?.displayName || profile?.username || username;
+  const handle = profile?.username || username;
+  const role = (profile?.role || "VIEWER").toUpperCase();
+  const isCreator = role === "CREATOR" || role === "ADMIN";
+  const avatarSrc =
+    profile?.avatarUrl ||
+    `https://api.dicebear.com/9.x/avataaars/svg?seed=${encodeURIComponent(handle)}`;
+  const links = parseSocialLinks(profile?.socialLinks);
+  const favoriteGames = profile?.favoriteGames ?? [];
+  const showOnline = Boolean(profile?.showOnlineStatus);
+  const showFollowing = profile?.showFollowingList !== false;
+
+  const deactivated = isAccountDeactivated(profile, errorMessage);
+  const canFollow = !profile?.isOwnProfile && !deactivated;
+  const resolvedAccountId =
+    resolveNumericId(profile?.accountId) ??
+    resolveNumericId(profile?.id) ??
+    fallbackIdFromHandle(handle);
+  const canReport = !profile?.isOwnProfile && !deactivated;
 
   const handleFollowClick = () => {
     if (!canFollow) return;
@@ -124,6 +209,47 @@ export function PublicProfileView({
     );
   }
 
+  if (deactivated) {
+    return (
+      <div className="min-h-screen bg-[#09090b] text-[#e7ece4] flex flex-col">
+        <Header />
+        <div className="flex-1 flex">
+          <Sidebar />
+          <main className="flex-1 px-4 py-10 sm:px-6 lg:px-8 flex items-center justify-center">
+            <div className="mx-auto w-full max-w-lg rounded-2xl border border-[#2a2424] bg-[#141714] p-8 text-center space-y-4">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-red-500/30 bg-red-500/10 text-red-400">
+                <Ban className="h-6 w-6" />
+              </div>
+
+              <div className="space-y-1.5">
+                <h1 className="text-xl font-bold text-white">
+                  Trang cá nhân đã ngừng hoạt động
+                </h1>
+                <p className="text-xs text-[#8d9689]">@{handle}</p>
+              </div>
+
+              <p className="text-sm leading-relaxed text-[#b5bdb2]">
+                Tài khoản này đã bị khóa hoặc ngừng hoạt động trên LeeMed nên
+                không thể hiển thị hồ sơ và nội dung liên quan.
+              </p>
+
+              <div className="pt-2 flex items-center justify-center gap-3">
+                <Link
+                  href="/"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#c7f44a] px-4 py-2 text-xs font-bold text-[#101210] hover:bg-[#d4fa66] transition"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>Về trang chủ</span>
+                </Link>
+              </div>
+            </div>
+          </main>
+        </div>
+        <Footer />
+      </div>
+    );
+  }
+
   if (errorMessage) {
     return (
       <div className="min-h-screen bg-[#09090b] text-[#e7ece4] flex flex-col">
@@ -140,18 +266,6 @@ export function PublicProfileView({
       </div>
     );
   }
-
-  const displayName = profile?.displayName || profile?.username || username;
-  const handle = profile?.username || username;
-  const role = (profile?.role || "VIEWER").toUpperCase();
-  const isCreator = role === "CREATOR" || role === "ADMIN";
-  const avatarSrc =
-    profile?.avatarUrl ||
-    `https://api.dicebear.com/9.x/avataaars/svg?seed=${encodeURIComponent(handle)}`;
-  const links = parseSocialLinks(profile?.socialLinks);
-  const favoriteGames = profile?.favoriteGames ?? [];
-  const showOnline = Boolean(profile?.showOnlineStatus);
-  const showFollowing = profile?.showFollowingList !== false;
 
   return (
     <div className="min-h-screen bg-[#09090b] text-[#e7ece4] flex flex-col">
@@ -284,6 +398,18 @@ export function PublicProfileView({
                       <Share2 className="h-3.5 w-3.5" />
                       <span>{copiedLink ? "Copied" : "Share"}</span>
                     </button>
+
+                    {canReport && (
+                      <button
+                        type="button"
+                        onClick={() => setReportOpen(true)}
+                        title="Báo cáo tài khoản"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#2b312a] bg-[#1c201b] px-3.5 py-2 text-xs font-medium text-zinc-300 hover:border-red-500/40 hover:text-red-400 transition cursor-pointer"
+                      >
+                        <Flag className="h-3.5 w-3.5" />
+                        <span>Report</span>
+                      </button>
+                    )}
                   </div>
 
                   {canFollow && followError && (
@@ -456,6 +582,16 @@ export function PublicProfileView({
       </div>
 
       <Footer />
+
+      {reportOpen && (
+        <ReportModal
+          open={reportOpen}
+          targetId={resolvedAccountId}
+          targetType="ACCOUNT"
+          targetTitle={`${displayName} (@${handle})`}
+          onClose={() => setReportOpen(false)}
+        />
+      )}
     </div>
   );
 }
