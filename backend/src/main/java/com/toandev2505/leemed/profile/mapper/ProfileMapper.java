@@ -11,6 +11,7 @@ import org.mapstruct.Mapping;
 public interface ProfileMapper {
 
     @Mapping(target = "username", ignore = true)
+    @Mapping(target = "status", ignore = true)
     ProfileResponse toResponse(Profile profile);
 
     ProfileResponse.GameCategorySummary toGameCategorySummary(GameCategory gameCategory);

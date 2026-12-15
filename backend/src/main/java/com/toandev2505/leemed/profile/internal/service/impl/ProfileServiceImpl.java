@@ -75,6 +75,8 @@ public class ProfileServiceImpl implements ProfileService {
 
         ProfileResponse response = profileMapper.toResponse(profile);
         response.setUsername(normalizedUsername);
+        accountRepository.findById(accountId)
+                .ifPresent(account -> response.setStatus(account.getStatus()));
         return response;
     }
 
@@ -104,9 +106,12 @@ public class ProfileServiceImpl implements ProfileService {
     private ProfileResponse toProfileResponse(Profile profile) {
         ProfileResponse response = profileMapper.toResponse(profile);
         if (profile.getAccountId() != null) {
-            accountRepository.findUsernameById(profile.getAccountId())
-                    .ifPresent(response::setUsername);
+            accountRepository.findById(profile.getAccountId()).ifPresent(account -> {
+                response.setUsername(account.getUsername());
+                response.setStatus(account.getStatus());
+            });
         }
         return response;
     }
 }
+

@@ -1,5 +1,6 @@
 package com.toandev2505.leemed.profile.dto;
 
+import com.toandev2505.leemed.account.entity.AccountStatus;
 import com.toandev2505.leemed.core.dto.BaseDTO;
 import com.toandev2505.leemed.core.entity.BaseEntity;
 import lombok.*;
@@ -21,6 +22,7 @@ public class ProfileResponse extends BaseDTO {
     String avatarUrl;
     String bio;
     String socialLinks;
+    AccountStatus status;
     List<GameCategorySummary> favoriteGames;
 
     @EqualsAndHashCode(callSuper = true)

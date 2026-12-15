@@ -12,4 +12,6 @@ public interface VideoService {
     Page<VideoResponse> getVideos(Long gameCategoryId, Long creatorId, Pageable pageable);
 
     VideoResponse getVideoById(Long id);
+
+    void recordView(Long videoId, String viewerKey);
 }
