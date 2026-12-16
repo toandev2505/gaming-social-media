@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import React, { useState } from "react";
 import {
   Check,
   Copy,
@@ -31,6 +31,80 @@ interface InteractionPanelProps {
   targetType?: ReportTargetType;
   targetTitle?: string;
   onReport?: (payload: ReportTargetPayload) => void;
+}
+
+function buildDicebearAvatar(seed?: string | null): string {
+  const safeSeed = encodeURIComponent(seed?.trim() || "leemed-commenter");
+  return `https://api.dicebear.com/9.x/avataaars/svg?seed=${safeSeed}`;
+}
+
+function resolveCommentAuthorName(comment: unknown): string {
+  if (!comment || typeof comment !== "object") return "Người dùng";
+  const item = comment as Record<string, unknown>;
+
+  for (const key of [
+    "authorName",
+    "displayName",
+    "fullName",
+    "userName",
+    "username",
+    "authorHandle",
+    "handle",
+    "name",
+  ]) {
+    const val = item[key];
+    if (typeof val === "string" && val.trim().length > 0) {
+      return val.trim();
+    }
+  }
+
+  if (item.accountId != null && String(item.accountId).trim() !== "") {
+    return `Người dùng #${item.accountId}`;
+  }
+
+  return "Người dùng";
+}
+
+function resolveCommentAvatarSrc(
+  comment: unknown,
+  fallbackName: string
+): string {
+  if (comment && typeof comment === "object") {
+    const item = comment as Record<string, unknown>;
+    for (const key of [
+      "authorAvatarUrl",
+      "avatarUrl",
+      "userAvatarUrl",
+      "avatar",
+      "profilePicture",
+    ]) {
+      const val = item[key];
+      if (typeof val === "string" && val.trim().length > 0) {
+        return val.trim();
+      }
+    }
+
+    const handleOrId =
+      typeof item.authorHandle === "string" && item.authorHandle.trim()
+        ? item.authorHandle.trim()
+        : item.accountId != null
+          ? String(item.accountId)
+          : fallbackName;
+
+    return buildDicebearAvatar(handleOrId);
+  }
+
+  return buildDicebearAvatar(fallbackName);
+}
+
+function handleCommentAvatarError(
+  e: React.SyntheticEvent<HTMLImageElement, Event>,
+  fallbackSrc: string
+) {
+  const el = e.currentTarget;
+  if (el.dataset.fallbackApplied) return;
+  el.dataset.fallbackApplied = "true";
+  el.src = fallbackSrc;
 }
 
 export function InteractionPanel({
@@ -98,14 +172,16 @@ export function InteractionPanel({
             type="button"
             disabled={Boolean(vm.likingMap[targetId])}
             onClick={() => vm.toggleLike(targetId)}
-            className={`inline-flex items-center gap-1 whitespace-nowrap transition cursor-pointer ${summary.isLiked
+            className={`inline-flex items-center gap-1 whitespace-nowrap transition cursor-pointer ${
+              summary.isLiked
                 ? "text-[#b8f53b] font-semibold"
                 : "hover:text-white"
-              }`}
+            }`}
           >
             <Heart
-              className={`w-3.5 h-3.5 shrink-0 ${summary.isLiked ? "fill-[#b8f53b] text-[#b8f53b]" : ""
-                }`}
+              className={`w-3.5 h-3.5 shrink-0 ${
+                summary.isLiked ? "fill-[#b8f53b] text-[#b8f53b]" : ""
+              }`}
             />
             <span>Thích</span>
             <span>·</span>
@@ -115,8 +191,9 @@ export function InteractionPanel({
           <button
             type="button"
             onClick={() => vm.toggleComments(targetId)}
-            className={`inline-flex items-center gap-1 whitespace-nowrap transition cursor-pointer ${commentsOpen ? "text-white font-medium" : "hover:text-white"
-              }`}
+            className={`inline-flex items-center gap-1 whitespace-nowrap transition cursor-pointer ${
+              commentsOpen ? "text-white font-medium" : "hover:text-white"
+            }`}
           >
             <MessageCircle className="w-3.5 h-3.5 shrink-0" />
             <span>Bình luận</span>
@@ -128,8 +205,9 @@ export function InteractionPanel({
             type="button"
             disabled={Boolean(vm.sharingMap[targetId])}
             onClick={handleToggleShareBox}
-            className={`inline-flex items-center gap-1 whitespace-nowrap transition cursor-pointer ${shareBoxOpen ? "text-white font-medium" : "hover:text-white"
-              }`}
+            className={`inline-flex items-center gap-1 whitespace-nowrap transition cursor-pointer ${
+              shareBoxOpen ? "text-white font-medium" : "hover:text-white"
+            }`}
           >
             <Share2 className="w-3.5 h-3.5 shrink-0" />
             <span>Chia sẻ</span>
@@ -225,6 +303,14 @@ export function InteractionPanel({
                   vm.currentUserId != null &&
                   comment.accountId === vm.currentUserId;
                 const isEditingThis = vm.editingCommentId === comment.id;
+                const authorName = resolveCommentAuthorName(comment);
+                const fallbackAvatar = buildDicebearAvatar(
+                  (comment as { authorHandle?: string | null }).authorHandle ||
+                    (comment.accountId != null
+                      ? String(comment.accountId)
+                      : authorName)
+                );
+                const avatarSrc = resolveCommentAvatarSrc(comment, authorName);
 
                 return (
                   <div
@@ -232,15 +318,18 @@ export function InteractionPanel({
                     className="flex items-start gap-2.5 rounded-xl bg-zinc-900/60 border border-zinc-800/70 p-2.5"
                   >
                     <img
-                      src={comment.authorAvatarUrl}
-                      alt={comment.authorName}
+                      src={avatarSrc}
+                      alt={authorName}
+                      onError={(e) =>
+                        handleCommentAvatarError(e, fallbackAvatar)
+                      }
                       className="w-7 h-7 rounded-full bg-zinc-900 border border-zinc-800 object-cover shrink-0"
                     />
                     <div className="flex-1 min-w-0 space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <span className="text-[11px] font-semibold text-white">
-                            {comment.authorName}
+                            {authorName}
                           </span>
                           <span className="text-[10px] text-zinc-500">
                             {comment.createdAtText}
@@ -258,7 +347,7 @@ export function InteractionPanel({
                                     targetType: "COMMENT",
                                     title:
                                       comment.content.slice(0, 60) ||
-                                      comment.authorName,
+                                      authorName,
                                   })
                                 }
                                 title="Báo cáo bình luận"

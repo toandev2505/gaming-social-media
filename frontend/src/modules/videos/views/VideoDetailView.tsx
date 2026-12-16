@@ -24,6 +24,7 @@ import {
   Heart,
   Share2,
 } from "lucide-react";
+import { profileService } from "@/modules/profile/models/profile.service";
 import { ReportButton } from "@/modules/reports/views/ReportButton";
 import { VideoDetailItemVM, useVideoDetailViewModel } from "../viewmodels/useVideoDetailViewModel";
 
@@ -40,6 +41,41 @@ interface RawInteractionComment {
   authorAvatarUrl?: string;
   content?: string;
   createdAtText?: string;
+}
+
+interface CommentAuthorInfo {
+  username?: string | null;
+  displayName?: string | null;
+  avatarUrl?: string | null;
+}
+
+function resolveAvatarUrl(url?: string | null, seed?: string | null): string {
+  const trimmed = url?.trim();
+  if (trimmed) return trimmed;
+  const safeSeed = encodeURIComponent(seed?.trim() || "leemed-profile");
+  return `https://api.dicebear.com/9.x/avataaars/svg?seed=${safeSeed}`;
+}
+
+function extractCommentAuthor(res: unknown): CommentAuthorInfo {
+  const wrapper = res as { data?: unknown; result?: unknown } | null;
+  const raw = (wrapper?.data ?? wrapper?.result ?? res) as {
+    username?: string | null;
+    displayName?: string | null;
+    fullName?: string | null;
+    name?: string | null;
+    avatarUrl?: string | null;
+    avatar?: string | null;
+  } | null;
+
+  return {
+    username: raw?.username?.trim() || null,
+    displayName:
+      raw?.displayName?.trim() ||
+      raw?.fullName?.trim() ||
+      raw?.name?.trim() ||
+      null,
+    avatarUrl: raw?.avatarUrl?.trim() || raw?.avatar?.trim() || null,
+  };
 }
 
 const HIDDEN_STATUSES = new Set([
@@ -175,6 +211,53 @@ export function VideoDetailView({ videoId }: VideoDetailViewProps) {
   const allComments = (
     targetId != null ? (vm.interactions.commentsMap?.[targetId] ?? []) : []
   ) as RawInteractionComment[];
+  const [commentAuthorMap, setCommentAuthorMap] = useState<
+    Record<number, CommentAuthorInfo>
+  >({});
+  const fetchedAuthorIdsRef = useRef<Set<number>>(new Set());
+
+  useEffect(() => {
+    const missingIds = Array.from(
+      new Set(
+        allComments
+          .map((c) => Number(c.accountId))
+          .filter(
+            (id) =>
+              Number.isFinite(id) &&
+              id > 0 &&
+              !fetchedAuthorIdsRef.current.has(id)
+          )
+      )
+    );
+
+    if (missingIds.length === 0) return;
+
+    let cancelled = false;
+
+    Promise.allSettled(
+      missingIds.map(async (id) => {
+        const res = await profileService.getProfileByAccountId(id);
+        return { id, info: extractCommentAuthor(res) };
+      })
+    ).then((results) => {
+      if (cancelled) return;
+      setCommentAuthorMap((prev) => {
+        const next = { ...prev };
+        for (const r of results) {
+          if (r.status === "fulfilled") {
+            fetchedAuthorIdsRef.current.add(r.value.id);
+            next[r.value.id] = r.value.info;
+          }
+        }
+        return next;
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [allComments]);
+
   const loadingComments = Boolean(
     targetId != null ? vm.interactions.loadingCommentsMap?.[targetId] : false
   );
@@ -812,28 +895,46 @@ export function VideoDetailView({ videoId }: VideoDetailViewProps) {
                         className="max-h-96 overflow-y-auto space-y-2.5 pr-1"
                       >
                         {visibleComments.map((comment) => {
+                          const numericAccountId =
+                            comment.accountId != null && Number.isFinite(Number(comment.accountId))
+                              ? Number(comment.accountId)
+                              : null;
+                          const authorInfo =
+                            numericAccountId != null ? commentAuthorMap[numericAccountId] : undefined;
+                        
+                          const cleanUsername = (authorInfo?.username || "").replace(/^@/, "");
+                          const resolvedAuthorName =
+                            authorInfo?.displayName?.trim() ||
+                            comment.authorName?.trim() ||
+                            cleanUsername ||
+                            (numericAccountId != null ? `Hồ sơ #${numericAccountId}` : "Người dùng LeeMed");
+                        
+                          const resolvedAvatarUrl = resolveAvatarUrl(
+                            authorInfo?.avatarUrl ?? comment.authorAvatarUrl,
+                            cleanUsername ||
+                              (numericAccountId != null ? `profile-${numericAccountId}` : resolvedAuthorName)
+                          );
+                        
                           const isCommentOwner =
                             vm.interactions.currentUserId != null &&
-                            comment.accountId === vm.interactions.currentUserId;
+                            numericAccountId === Number(vm.interactions.currentUserId);
                           const isEditingThis = vm.interactions.editingCommentId === comment.id;
-
+                        
                           return (
                             <div
                               key={comment.id}
                               className="flex items-start gap-2.5 rounded-xl bg-zinc-900/60 border border-zinc-800/70 p-3"
                             >
-                              {comment.authorAvatarUrl && (
-                                <img
-                                  src={comment.authorAvatarUrl}
-                                  alt={comment.authorName || "Người dùng"}
-                                  className="w-7 h-7 rounded-full bg-zinc-900 border border-zinc-800 object-cover shrink-0"
-                                />
-                              )}
+                              <img
+                                src={resolvedAvatarUrl}
+                                alt={resolvedAuthorName}
+                                className="w-7 h-7 rounded-full bg-zinc-900 border border-zinc-800 object-cover shrink-0"
+                              />
                               <div className="flex-1 min-w-0 space-y-1">
                                 <div className="flex items-center justify-between gap-2">
                                   <div className="flex items-center gap-2">
                                     <span className="text-xs font-semibold text-white">
-                                      {comment.authorName || "Người dùng LeeMed"}
+                                      {resolvedAuthorName}
                                     </span>
                                     <span className="text-[10px] text-zinc-500">
                                       {comment.createdAtText || "Vừa xong"}
