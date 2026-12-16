@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface AccountRepository extends JpaRepository<Account, Long> {
@@ -34,4 +35,6 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 
     @Query("SELECT a.username FROM Account a WHERE a.id = :id")
     Optional<String> findUsernameById(@Param("id") Long id);
+
+    List<Account> findAllByUsernameContainingIgnoreCase(String keyword);
 }
