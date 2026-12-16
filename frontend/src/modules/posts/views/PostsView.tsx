@@ -5,18 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Plus,
-  Pencil,
-  Trash2,
   X,
   ImagePlus,
   ChevronLeft,
   ChevronRight,
   LogIn,
 } from "lucide-react";
-import {
-  InteractionPanel,
-  ReportTargetPayload,
-} from "@/modules/interactions/views/InteractionPanel";
+import { ReportTargetPayload } from "@/modules/interactions/views/InteractionPanel";
 import { ReportModal } from "@/modules/reports/views/ReportModal";
 import { Header } from "@/shared/components/layout/Header";
 import { Sidebar } from "@/shared/components/layout/Sidebar";
@@ -25,6 +20,7 @@ import {
   PostFeedTab,
   usePostFeedViewModel,
 } from "../viewmodels/usePostFeedViewModel";
+import { PostCard, PostCardImageClickPayload } from "./PostCard";
 
 function buildProfilePath(
   handle?: string | null,
@@ -62,11 +58,43 @@ export function PostsView() {
   const [reportTarget, setReportTarget] = useState<ReportTargetPayload | null>(
     null
   );
+  const [lightbox, setLightbox] = useState<PostCardImageClickPayload | null>(
+    null
+  );
 
   useEffect(() => {
     setMounted(true);
     setOrigin(window.location.origin);
   }, []);
+
+  useEffect(() => {
+    if (!lightbox) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setLightbox(null);
+      } else if (e.key === "ArrowRight" && lightbox.images.length > 1) {
+        setLightbox((prev) =>
+          prev
+            ? { ...prev, index: (prev.index + 1) % prev.images.length }
+            : null
+        );
+      } else if (e.key === "ArrowLeft" && lightbox.images.length > 1) {
+        setLightbox((prev) =>
+          prev
+            ? {
+                ...prev,
+                index:
+                  (prev.index - 1 + prev.images.length) % prev.images.length,
+              }
+            : null
+        );
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [lightbox]);
 
   const currentUsername = mounted ? vm.currentUsername?.trim() || "" : "";
   const currentUserDisplayName = mounted
@@ -262,131 +290,18 @@ export function PostsView() {
                     ? `${origin}/posts?postId=${post.id}`
                     : `/posts?postId=${post.id}`;
 
-                  const authorName =
-                    post.authorName?.trim() ||
-                    post.authorHandle?.trim() ||
-                    `Hồ sơ #${post.accountId}`;
-
-                  const authorAvatar = resolveAvatarSrc(
-                    post.authorAvatarUrl,
-                    post.authorHandle || authorName
-                  );
-
-                  const profileHref = buildProfilePath(
-                    post.authorHandle,
-                    post.accountId
-                  );
-
                   return (
-                    <article
+                    <PostCard
                       key={post.id}
-                      className="rounded-2xl border border-zinc-800/80 bg-zinc-950 p-5 space-y-4"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <Link
-                            href={profileHref}
-                            title={`Xem trang cá nhân của ${authorName}`}
-                            className="shrink-0"
-                          >
-                            <img
-                              src={authorAvatar}
-                              alt={authorName}
-                              className="w-9 h-9 rounded-full bg-zinc-900 border border-zinc-800 object-cover hover:border-[#b8f53b] transition"
-                            />
-                          </Link>
-                          <div>
-                            <Link
-                              href={profileHref}
-                              className="text-xs font-semibold text-white hover:text-[#b8f53b] transition"
-                            >
-                              {authorName}
-                            </Link>
-                            <div className="text-[11px] text-zinc-500">
-                              trong {post.communityLabel} · {post.createdAtText}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          <span className="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-[10px] font-semibold tracking-wider text-zinc-400 uppercase">
-                            {post.badgeLabel === "IMAGE" ? "HÌNH ẢNH" : "BÀI VIẾT"}
-                          </span>
-                          {isOwner && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => vm.openEditComposer(post)}
-                                title="Chỉnh sửa bài viết"
-                                className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900 cursor-pointer"
-                              >
-                                <Pencil className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => vm.deletePost(post.id)}
-                                title="Xóa bài viết"
-                                className="p-1.5 rounded-lg text-zinc-400 hover:text-red-400 hover:bg-zinc-900 cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Content + Image Gallery (chỉ ảnh, không có video) */}
-                      <div
-                        className={`grid gap-4 ${
-                          post.imageUrls.length > 0
-                            ? "grid-cols-1 md:grid-cols-12 items-start"
-                            : "grid-cols-1"
-                        }`}
-                      >
-                        <div
-                          className={
-                            post.imageUrls.length > 0
-                              ? "md:col-span-6 space-y-2"
-                              : "space-y-2"
-                          }
-                        >
-                          <p className="text-sm text-zinc-200 whitespace-pre-line leading-relaxed">
-                            {post.content}
-                          </p>
-                        </div>
-
-                        {post.imageUrls.length > 0 && (
-                          <div
-                            className={`md:col-span-6 grid gap-2 ${
-                              post.imageUrls.length > 1
-                                ? "grid-cols-2"
-                                : "grid-cols-1"
-                            }`}
-                          >
-                            {post.imageUrls.map((url, idx) => (
-                              <img
-                                key={`${post.id}-img-${idx}`}
-                                src={url}
-                                alt={`Ảnh đính kèm ${idx + 1}`}
-                                className="w-full max-h-64 rounded-xl object-cover border border-zinc-800/80 bg-zinc-900"
-                              />
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      <InteractionPanel
-                        targetId={post.id}
-                        vm={vm.interactions}
-                        initialLikes={post.likesCount}
-                        initialComments={post.commentsCount}
-                        initialShares={0}
-                        shareUrl={shareUrl}
-                        targetType="POST"
-                        targetTitle={post.content.slice(0, 60) || authorName}
-                        onReport={setReportTarget}
-                      />
-                    </article>
+                      post={post}
+                      interactions={vm.interactions}
+                      shareUrl={shareUrl}
+                      isOwner={isOwner}
+                      onImageClick={setLightbox}
+                      onEdit={vm.openEditComposer}
+                      onDelete={vm.deletePost}
+                      onReport={setReportTarget}
+                    />
                   );
                 })}
               </div>
@@ -519,6 +434,84 @@ export function PostsView() {
       </div>
 
       <Footer />
+
+      {/* Lightbox xem ảnh phóng to */}
+      {lightbox && (
+        <div
+          onClick={() => setLightbox(null)}
+          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-5xl w-full flex flex-col items-center gap-3"
+          >
+            <div className="w-full flex items-center justify-between text-xs text-zinc-300">
+              <span>
+                {lightbox.caption ? `${lightbox.caption} · ` : ""}
+                Ảnh {lightbox.index + 1} / {lightbox.images.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => setLightbox(null)}
+                title="Đóng (ESC)"
+                className="p-2 rounded-lg bg-zinc-900/90 border border-zinc-800 text-zinc-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="relative w-full flex items-center justify-center">
+              {lightbox.images.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightbox((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            index:
+                              (prev.index - 1 + prev.images.length) %
+                              prev.images.length,
+                          }
+                        : null
+                    )
+                  }
+                  title="Ảnh trước"
+                  className="absolute left-2 z-10 p-2.5 rounded-full bg-zinc-900/85 border border-zinc-700 text-white hover:border-[#b8f53b] cursor-pointer"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+              )}
+
+              <img
+                src={lightbox.images[lightbox.index]}
+                alt={`Ảnh phóng to ${lightbox.index + 1}`}
+                className="max-h-[82vh] max-w-full rounded-2xl object-contain border border-zinc-800 bg-zinc-950"
+              />
+
+              {lightbox.images.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightbox((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            index: (prev.index + 1) % prev.images.length,
+                          }
+                        : null
+                    )
+                  }
+                  title="Ảnh tiếp theo"
+                  className="absolute right-2 z-10 p-2.5 rounded-full bg-zinc-900/85 border border-zinc-700 text-white hover:border-[#b8f53b] cursor-pointer"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal yêu cầu đăng nhập khi chưa đăng nhập mà bấm đăng bài */}
       {vm.authPromptOpen && (

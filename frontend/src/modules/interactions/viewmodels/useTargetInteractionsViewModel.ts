@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "@/core/api/http-client";
 import { getStoredSession } from "@/modules/auth/models/auth.session";
 import { AuthSessionUser } from "@/modules/auth/models/auth.types";
+import { profileService } from "@/modules/profile/models/profile.service";
 import { interactionService } from "../models/interaction.service";
 import {
   InteractionCommentVM,
@@ -12,6 +13,37 @@ import {
   InteractionSummaryVM,
   InteractionTargetType,
 } from "../models/interaction.types";
+
+interface CommentProfileInfo {
+  username?: string | null;
+  displayName?: string | null;
+  avatarUrl?: string | null;
+}
+
+type SessionUserLike =
+  | (AuthSessionUser & {
+      accountId?: number | string | null;
+      id?: number | string | null;
+      displayName?: string | null;
+      fullName?: string | null;
+      name?: string | null;
+      username?: string | null;
+      userName?: string | null;
+      avatarUrl?: string | null;
+      avatar?: string | null;
+    })
+  | null;
+
+type CommentRawLike = InteractionResponse & {
+  displayName?: string | null;
+  fullName?: string | null;
+  userName?: string | null;
+  username?: string | null;
+  authorHandle?: string | null;
+  avatarUrl?: string | null;
+  userAvatarUrl?: string | null;
+  avatar?: string | null;
+};
 
 function formatRelativeTime(iso?: string): string {
   if (!iso) return "Vừa xong";
@@ -39,19 +71,111 @@ function normalizeSummary(
   };
 }
 
-function mapToCommentVM(item: InteractionResponse): InteractionCommentVM {
-  const authorName =
-    item.authorName?.trim() ||
+function buildDicebearAvatar(seed?: string | null): string {
+  const safeSeed = encodeURIComponent(seed?.trim() || "leemed-commenter");
+  return `https://api.dicebear.com/9.x/avataaars/svg?seed=${safeSeed}`;
+}
+
+function extractProfileInfo(res: unknown): {
+  accountId?: number;
+  info: CommentProfileInfo;
+} {
+  const wrapper = res as { data?: unknown; result?: unknown } | null;
+  const raw = (wrapper?.data ?? wrapper?.result ?? res) as {
+    accountId?: number | string;
+    username?: string | null;
+    displayName?: string | null;
+    fullName?: string | null;
+    name?: string | null;
+    avatarUrl?: string | null;
+    avatar?: string | null;
+  } | null;
+
+  const numericId =
+    raw?.accountId != null && Number.isFinite(Number(raw.accountId))
+      ? Number(raw.accountId)
+      : undefined;
+
+  return {
+    accountId: numericId,
+    info: {
+      username: raw?.username?.trim() || null,
+      displayName:
+        raw?.displayName?.trim() ||
+        raw?.fullName?.trim() ||
+        raw?.name?.trim() ||
+        null,
+      avatarUrl: raw?.avatarUrl?.trim() || raw?.avatar?.trim() || null,
+    },
+  };
+}
+
+function mapToCommentVM(
+  item: CommentRawLike,
+  profileMap: Record<number, CommentProfileInfo>,
+  currentUser?: SessionUserLike
+): InteractionCommentVM {
+  const numericAccountId =
+    item.accountId != null && Number.isFinite(Number(item.accountId))
+      ? Number(item.accountId)
+      : null;
+  const profile =
+    numericAccountId != null ? profileMap[numericAccountId] : undefined;
+
+  const isCurrentUser =
+    currentUser != null &&
+    numericAccountId != null &&
+    (Number(currentUser.accountId) === numericAccountId ||
+      Number(currentUser.id) === numericAccountId);
+
+  const sessionName = isCurrentUser
+    ? currentUser?.displayName?.trim() ||
+      currentUser?.fullName?.trim() ||
+      currentUser?.name?.trim() ||
+      currentUser?.username?.trim() ||
+      currentUser?.userName?.trim() ||
+      ""
+    : "";
+
+  const resolvedUsername = (
+    profile?.username?.trim() ||
     item.authorUsername?.trim() ||
-    `Tài khoản #${item.accountId}`;
+    item.username?.trim() ||
+    item.userName?.trim() ||
+    item.authorHandle?.trim() ||
+    ""
+  ).replace(/^@/, "");
+
+  const authorName =
+    profile?.displayName?.trim() ||
+    item.authorName?.trim() ||
+    item.displayName?.trim() ||
+    item.fullName?.trim() ||
+    resolvedUsername ||
+    sessionName ||
+    (numericAccountId != null ? `Hồ sơ #${numericAccountId}` : "Người dùng");
+
+  const sessionAvatar = isCurrentUser
+    ? currentUser?.avatarUrl?.trim() || currentUser?.avatar?.trim() || ""
+    : "";
+
+  const rawAvatar =
+    profile?.avatarUrl?.trim() ||
+    item.authorAvatarUrl?.trim() ||
+    item.avatarUrl?.trim() ||
+    item.userAvatarUrl?.trim() ||
+    item.avatar?.trim() ||
+    sessionAvatar;
+
+  const seed =
+    resolvedUsername ||
+    (numericAccountId != null ? `profile-${numericAccountId}` : authorName);
 
   return {
     id: item.id,
     accountId: item.accountId,
     authorName,
-    authorAvatarUrl:
-      item.authorAvatarUrl ||
-      `https://api.dicebear.com/9.x/avataaars/svg?seed=${authorName}`,
+    authorAvatarUrl: rawAvatar || buildDicebearAvatar(seed),
     content: item.content ?? "",
     createdAtText: formatRelativeTime(item.createdAt),
   };
@@ -60,6 +184,9 @@ function mapToCommentVM(item: InteractionResponse): InteractionCommentVM {
 export function useTargetInteractionsViewModel(targetType: InteractionTargetType) {
   const [summaries, setSummaries] = useState<Record<number, InteractionSummaryVM>>({});
   const [commentsMap, setCommentsMap] = useState<Record<number, InteractionCommentVM[]>>({});
+  const [profileMap, setProfileMap] = useState<Record<number, CommentProfileInfo>>({});
+  const fetchedAccountIdsRef = useRef<Set<number>>(new Set());
+
   const [openCommentsMap, setOpenCommentsMap] = useState<Record<number, boolean>>({});
   const [loadingCommentsMap, setLoadingCommentsMap] = useState<Record<number, boolean>>({});
   const [commentInputs, setCommentInputs] = useState<Record<number, string>>({});
@@ -73,11 +200,139 @@ export function useTargetInteractionsViewModel(targetType: InteractionTargetType
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
 
   const session = getStoredSession();
-  const rawUser = session.user as
-    | (AuthSessionUser & { accountId?: number; id?: number })
-    | null;
-  const currentUserId = rawUser?.accountId ?? rawUser?.id ?? null;
+  const rawUser = session.user as SessionUserLike;
+  const rawCurrentId = rawUser?.accountId ?? rawUser?.id ?? null;
+  const currentUserId =
+    typeof rawCurrentId === "number"
+      ? rawCurrentId
+      : typeof rawCurrentId === "string" &&
+          rawCurrentId.trim() !== "" &&
+          Number.isFinite(Number(rawCurrentId))
+        ? Number(rawCurrentId)
+        : null;
   const isAuthenticated = Boolean(session.token);
+
+  const ensureProfilesForAccountIds = useCallback(
+    async (rawAccountIds: Array<number | string | null | undefined>) => {
+      const uniqueIds = Array.from(
+        new Set(
+          rawAccountIds
+            .map((id) => (id != null ? Number(id) : NaN))
+            .filter((id) => Number.isFinite(id) && id > 0)
+        )
+      );
+
+      const missingIds = uniqueIds.filter(
+        (id) => !fetchedAccountIdsRef.current.has(id)
+      );
+      if (missingIds.length === 0) return;
+
+      for (const id of missingIds) {
+        fetchedAccountIdsRef.current.add(id);
+      }
+
+      const results = await Promise.allSettled(
+        missingIds.map(async (id) => {
+          const res = await profileService.getProfileByAccountId(id);
+          const extracted = extractProfileInfo(res);
+          return {
+            requestedId: id,
+            resolvedId: extracted.accountId ?? id,
+            info: extracted.info,
+          };
+        })
+      );
+
+      setProfileMap((prev) => {
+        const next = { ...prev };
+        for (const r of results) {
+          if (r.status === "fulfilled") {
+            fetchedAccountIdsRef.current.add(r.value.resolvedId);
+            next[r.value.requestedId] = r.value.info;
+            next[r.value.resolvedId] = r.value.info;
+          }
+        }
+        return next;
+      });
+    },
+    []
+  );
+
+  // Tự lấy profile của user hiện tại khi đã đăng nhập
+  useEffect(() => {
+    if (!isAuthenticated || currentUserId == null) return;
+
+    let cancelled = false;
+    profileService
+      .getMyProfile()
+      .then((res) => {
+        if (cancelled) return;
+        const { accountId, info } = extractProfileInfo(res);
+        const targetId = accountId ?? Number(currentUserId);
+        fetchedAccountIdsRef.current.add(targetId);
+        setProfileMap((prev) => ({
+          ...prev,
+          [targetId]: {
+            ...info,
+            username:
+              info.username ||
+              rawUser?.username?.trim() ||
+              rawUser?.userName?.trim() ||
+              null,
+          },
+        }));
+      })
+      .catch(() => {
+        void ensureProfilesForAccountIds([currentUserId]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, currentUserId, rawUser?.username, rawUser?.userName, ensureProfilesForAccountIds]);
+
+  // Khi profileMap cập nhật, tự map lại tên & avatar cho các bình luận đã tải
+  useEffect(() => {
+    setCommentsMap((prev) => {
+      let changed = false;
+      const next: Record<number, InteractionCommentVM[]> = {};
+
+      for (const [key, list] of Object.entries(prev)) {
+        const targetKey = Number(key);
+        const updatedList = list.map((comment) => {
+          const profile = profileMap[Number(comment.accountId)];
+          if (!profile) return comment;
+
+          const resolvedUsername = (profile.username?.trim() || "").replace(/^@/, "");
+          const nextName =
+            profile.displayName?.trim() ||
+            resolvedUsername ||
+            comment.authorName;
+          const nextAvatar =
+            profile.avatarUrl?.trim() ||
+            buildDicebearAvatar(
+              resolvedUsername || `profile-${comment.accountId}`
+            );
+
+          if (
+            nextName !== comment.authorName ||
+            nextAvatar !== comment.authorAvatarUrl
+          ) {
+            changed = true;
+            return {
+              ...comment,
+              authorName: nextName,
+              authorAvatarUrl: nextAvatar,
+            };
+          }
+          return comment;
+        });
+        next[targetKey] = updatedList;
+      }
+
+      return changed ? next : prev;
+    });
+  }, [profileMap]);
 
   const loadSummaries = useCallback(
     async (
@@ -151,9 +406,15 @@ export function useTargetInteractionsViewModel(targetType: InteractionTargetType
     try {
       setLoadingCommentsMap((prev) => ({ ...prev, [targetId]: true }));
       const res = await interactionService.getComments(targetType, targetId, 0, 20);
-      const list = (res.content ?? [])
-        .filter((c) => c.status !== "DELETED")
-        .map(mapToCommentVM);
+      const activeItems = (res.content ?? []).filter(
+        (c) => c.status !== "DELETED"
+      ) as CommentRawLike[];
+
+      void ensureProfilesForAccountIds(activeItems.map((c) => c.accountId));
+
+      const list = activeItems.map((c) =>
+        mapToCommentVM(c, profileMap, rawUser)
+      );
       setCommentsMap((prev) => ({ ...prev, [targetId]: list }));
     } catch (err) {
       setErrorMessage(
@@ -192,10 +453,22 @@ export function useTargetInteractionsViewModel(targetType: InteractionTargetType
         targetId,
         content,
       });
+      const resolvedAccountId =
+        (created as CommentRawLike).accountId ?? (currentUserId as number);
+
+      void ensureProfilesForAccountIds([resolvedAccountId]);
+
+      const createdWithUser: CommentRawLike = {
+        ...(created as CommentRawLike),
+        accountId: resolvedAccountId,
+      };
       setCommentInputs((prev) => ({ ...prev, [targetId]: "" }));
       setCommentsMap((prev) => ({
         ...prev,
-        [targetId]: [mapToCommentVM(created), ...(prev[targetId] ?? [])],
+        [targetId]: [
+          mapToCommentVM(createdWithUser, profileMap, rawUser),
+          ...(prev[targetId] ?? []),
+        ],
       }));
       setSummaries((prev) => {
         const cur = prev[targetId] ?? {
@@ -238,7 +511,16 @@ export function useTargetInteractionsViewModel(targetType: InteractionTargetType
       setCommentsMap((prev) => ({
         ...prev,
         [targetId]: (prev[targetId] ?? []).map((c) =>
-          c.id === commentId ? mapToCommentVM(updated) : c
+          c.id === commentId
+            ? {
+                ...mapToCommentVM(updated as CommentRawLike, profileMap, rawUser),
+                authorName:
+                  (updated as CommentRawLike).authorName?.trim() || c.authorName,
+                authorAvatarUrl:
+                  (updated as CommentRawLike).authorAvatarUrl?.trim() ||
+                  c.authorAvatarUrl,
+              }
+            : c
         ),
       }));
       cancelEditComment();

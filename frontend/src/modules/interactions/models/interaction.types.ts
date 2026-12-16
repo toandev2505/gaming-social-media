@@ -75,3 +75,26 @@ export interface InteractionCommentVM {
   content: string;
   createdAtText: string;
 }
+
+export interface KnownAccountProfile {
+  accountId: number | string;
+  name?: string | null;
+  handle?: string | null;
+  avatarUrl?: string | null;
+}
+
+export interface InteractionResponse {
+  id: number;
+  accountId: number;
+  authorName?: string | null;
+  authorUsername?: string | null;
+  authorHandle?: string | null;
+  authorAvatarUrl?: string | null;
+  targetId: number;
+  targetType: InteractionTargetType;
+  type: InteractionType;
+  content?: string | null;
+  status: InteractionStatus;
+  createdAt?: string;
+  modifiedAt?: string;
+}

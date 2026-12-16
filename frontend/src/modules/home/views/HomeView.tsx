@@ -1,15 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowUpRight,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
   Film,
   Flame,
   LogIn,
   MessageSquare,
-  Play,
   Plus,
   Radio,
   Sparkles,
@@ -20,22 +23,128 @@ import {
 import { Header } from "@/shared/components/layout/Header";
 import { Sidebar } from "@/shared/components/layout/Sidebar";
 import { Footer } from "@/shared/components/layout/Footer";
-import { InteractionPanel } from "@/modules/interactions/views/InteractionPanel";
+import { ReportTargetPayload } from "@/modules/interactions/views/InteractionPanel";
+import { ReportModal } from "@/modules/reports/views/ReportModal";
+import {
+  PostCard,
+  PostCardImageClickPayload,
+} from "@/modules/posts/views/PostCard";
+import { VideoCard } from "@/modules/videos/views/VideoCard";
 import {
   HomeFeedTab,
   MOCK_LIVE_CHANNELS,
   useHomeFeedViewModel,
 } from "../viewmodels/useHomeFeedViewModel";
 
+const BANNED_STATUSES = new Set([
+  "BANNED",
+  "BAN",
+  "SUSPENDED",
+  "DISABLED",
+  "LOCKED",
+  "DEACTIVATED",
+  "INACTIVE",
+  "DELETED",
+  "HIDDEN",
+  "REMOVED",
+]);
+
+const DEFAULT_THUMBNAIL_FALLBACK = "/images/video-placeholder.jpg";
+
+function isVideoHidden(video: unknown): boolean {
+  if (!video || typeof video !== "object") return false;
+  const item = video as Record<string, unknown>;
+
+  if (
+    item.isHidden === true ||
+    item.isAuthorBanned === true ||
+    item.authorBanned === true
+  ) {
+    return true;
+  }
+
+  for (const key of [
+    "status",
+    "authorStatus",
+    "accountStatus",
+    "creatorStatus",
+  ]) {
+    const val = item[key];
+    if (
+      typeof val === "string" &&
+      BANNED_STATUSES.has(val.trim().toUpperCase())
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function handleImgFallback(
+  e: React.SyntheticEvent<HTMLImageElement, Event>,
+  fallback: string
+) {
+  const el = e.currentTarget;
+  if (el.dataset.fallbackApplied) return;
+  el.dataset.fallbackApplied = "true";
+  el.src = fallback;
+}
+
 export function HomeView() {
   const router = useRouter();
   const vm = useHomeFeedViewModel();
   const [origin, setOrigin] = useState("");
-  const [activeVideoId, setActiveVideoId] = useState<number | string | null>(null);
+  const [reportTarget, setReportTarget] = useState<ReportTargetPayload | null>(
+    null
+  );
+  const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
+  const [shareBoxKey, setShareBoxKey] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [copiedNotice, setCopiedNotice] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<PostCardImageClickPayload | null>(
+    null
+  );
 
   useEffect(() => {
     setOrigin(window.location.origin);
   }, []);
+
+  useEffect(() => {
+    if (!openMenuKey) return;
+    const handleDocClick = () => setOpenMenuKey(null);
+    document.addEventListener("click", handleDocClick);
+    return () => document.removeEventListener("click", handleDocClick);
+  }, [openMenuKey]);
+
+  useEffect(() => {
+    if (!lightbox) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setLightbox(null);
+      } else if (e.key === "ArrowRight" && lightbox.images.length > 1) {
+        setLightbox((prev) =>
+          prev
+            ? { ...prev, index: (prev.index + 1) % prev.images.length }
+            : null
+        );
+      } else if (e.key === "ArrowLeft" && lightbox.images.length > 1) {
+        setLightbox((prev) =>
+          prev
+            ? {
+                ...prev,
+                index:
+                  (prev.index - 1 + prev.images.length) % prev.images.length,
+              }
+            : null
+        );
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [lightbox]);
 
   const showVideos =
     vm.activeTab === "for-you" ||
@@ -47,8 +156,91 @@ export function HomeView() {
     vm.activeTab === "following" ||
     vm.activeTab === "posts";
 
-  const showLive =
-    vm.activeTab === "for-you" || vm.activeTab === "live";
+  const showLive = vm.activeTab === "for-you" || vm.activeTab === "live";
+
+  const visibleHomeVideos = vm.filteredVideos.filter((v) => !isVideoHidden(v));
+
+  const getVideoShareUrl = (videoId: string | number) =>
+    origin ? `${origin}/videos/${videoId}` : `/videos/${videoId}`;
+
+  const handleToggleShareBox = (menuKey: string) => {
+    setOpenMenuKey(null);
+    setCopiedKey(null);
+    setShareBoxKey((prev) => (prev === menuKey ? null : menuKey));
+  };
+
+  const handleCopyVideoLink = async (
+    menuKey: string,
+    videoId: string | number,
+    numericId?: number | null
+  ) => {
+    const rawUrl = getVideoShareUrl(videoId);
+    const fullUrl =
+      typeof window !== "undefined" && rawUrl.startsWith("/")
+        ? `${window.location.origin}${rawUrl}`
+        : rawUrl;
+
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(fullUrl);
+      } else if (typeof document !== "undefined") {
+        const input = document.createElement("input");
+        input.value = fullUrl;
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand("copy");
+        document.body.removeChild(input);
+      }
+
+      if (
+        numericId != null &&
+        typeof vm.videoVM.interactions.shareTarget === "function"
+      ) {
+        void vm.videoVM.interactions.shareTarget(numericId, fullUrl);
+      } else {
+        setCopiedNotice("Đã sao chép liên kết video.");
+        window.setTimeout(() => setCopiedNotice(null), 2500);
+      }
+
+      setCopiedKey(menuKey);
+      window.setTimeout(() => {
+        setCopiedKey((prev) => (prev === menuKey ? null : prev));
+      }, 2000);
+    } catch {
+      setCopiedKey(null);
+    }
+  };
+
+  const handleOpenReport = (
+    videoId: string | number,
+    numericId: number | null | undefined,
+    title?: string
+  ) => {
+    setOpenMenuKey(null);
+    const resolvedId =
+      typeof numericId === "number" && Number.isFinite(numericId)
+        ? numericId
+        : Number(videoId);
+    if (!Number.isFinite(resolvedId)) return;
+    setReportTarget({
+      targetId: resolvedId,
+      targetType: "VIDEO",
+      title,
+    });
+  };
+
+  const buildShareProps = (
+    menuKey: string,
+    videoId: string | number,
+    numericId?: number | null
+  ) => ({
+    isOpen: shareBoxKey === menuKey,
+    shareUrl: getVideoShareUrl(videoId),
+    copied: copiedKey === menuKey,
+    onToggle: () => handleToggleShareBox(menuKey),
+    onCopy: () => void handleCopyVideoLink(menuKey, videoId, numericId),
+    onClose: () => setShareBoxKey(null),
+  });
 
   return (
     <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col">
@@ -81,7 +273,8 @@ export function HomeView() {
                   Chào buổi tối, {vm.greetingName}.
                 </h1>
                 <p className="text-xs text-zinc-400 mt-1">
-                  Game của bạn. Cộng đồng của bạn. Những khám phá tiếp theo trên LeeMed.
+                  Game của bạn. Cộng đồng của bạn. Những khám phá tiếp theo trên
+                  LeeMed.
                 </p>
               </div>
               <div className="flex items-center gap-3 text-[11px] text-zinc-400">
@@ -146,7 +339,8 @@ export function HomeView() {
                   Những câu chuyện mới.
                 </h2>
                 <p className="text-xs sm:text-sm text-zinc-300/90 leading-relaxed">
-                  Khám phá highlight, góc setup, mẹo chơi và thảo luận sôi nổi từ các cộng đồng game thủ trên LeeMed.
+                  Khám phá highlight, góc setup, mẹo chơi và thảo luận sôi nổi từ
+                  các cộng đồng game thủ trên LeeMed.
                 </p>
                 <div className="pt-2 flex flex-wrap items-center gap-3">
                   <Link
@@ -181,9 +375,9 @@ export function HomeView() {
               </div>
             )}
 
-            {vm.postVM.feedbackMessage && (
+            {(vm.postVM.feedbackMessage || copiedNotice) && (
               <div className="p-3.5 rounded-xl bg-[#b8f53b]/10 border border-[#b8f53b]/30 text-xs text-[#b8f53b]">
-                {vm.postVM.feedbackMessage}
+                {vm.postVM.feedbackMessage || copiedNotice}
               </div>
             )}
 
@@ -193,7 +387,9 @@ export function HomeView() {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Flame className="w-4 h-4 text-[#b8f53b]" />
-                    <h2 className="text-base font-bold text-white">Cập nhật hôm nay · Video</h2>
+                    <h2 className="text-base font-bold text-white">
+                      Cập nhật hôm nay · Video
+                    </h2>
                   </div>
                   <Link
                     href="/videos"
@@ -212,95 +408,46 @@ export function HomeView() {
                       />
                     ))}
                   </div>
-                ) : vm.filteredVideos.length === 0 ? (
+                ) : visibleHomeVideos.length === 0 ? (
                   <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950 p-6 text-center text-xs text-zinc-400">
                     Chưa có video phù hợp.{" "}
-                    <Link href="/videos" className="text-[#b8f53b] hover:underline">
+                    <Link
+                      href="/videos"
+                      className="text-[#b8f53b] hover:underline"
+                    >
                       Đi tới trang Video
                     </Link>
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {vm.filteredVideos.slice(0, 4).map((video) => {
-                      const isPlaying = activeVideoId === video.id;
-                      const shareUrl = origin
-                        ? `${origin}/videos?videoId=${video.id}`
-                        : `/videos?videoId=${video.id}`;
+                    {visibleHomeVideos.slice(0, 4).map((video, idx) => {
+                      const menuKey = `home-item-${video.id}-${idx}`;
 
                       return (
-                        <article
-                          key={video.id}
-                          className="rounded-2xl border border-zinc-800/80 bg-zinc-950 overflow-hidden flex flex-col justify-between"
-                        >
-                          <div>
-                            <div className="relative aspect-video bg-zinc-900 overflow-hidden">
-                              {isPlaying && video.videoUrl ? (
-                                <video
-                                  src={video.videoUrl}
-                                  controls
-                                  autoPlay
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => setActiveVideoId(video.id)}
-                                  className="group w-full h-full relative block text-left cursor-pointer"
-                                >
-                                  <img
-                                    src={video.thumbnailUrl}
-                                    alt={video.title}
-                                    className="w-full h-full object-cover group-hover:scale-[1.02] transition duration-300"
-                                  />
-                                  <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-black/75 text-[10px] font-bold tracking-wider uppercase text-[#b8f53b]">
-                                    VIDEO
-                                  </span>
-                                  <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded bg-black/80 text-[11px] font-medium text-white">
-                                    {video.durationText}
-                                  </span>
-                                  <span className="absolute inset-0 flex items-center justify-center bg-black/20 group-hover:bg-black/35 transition">
-                                    <span className="w-11 h-11 rounded-full bg-[#b8f53b] text-zinc-950 flex items-center justify-center shadow-lg">
-                                      <Play className="w-5 h-5 fill-current ml-0.5" />
-                                    </span>
-                                  </span>
-                                </button>
-                              )}
-                            </div>
-
-                            <div className="p-4 space-y-1.5">
-                              <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
-                                <span className="font-medium text-zinc-300 truncate">
-                                  {video.creatorName}
-                                </span>
-                                <span className="text-[#b8f53b] shrink-0">
-                                  {video.gameCategoryName}
-                                </span>
-                              </div>
-                              <h3 className="text-sm font-bold text-white line-clamp-1">
-                                {video.title}
-                              </h3>
-                              <p className="text-xs text-zinc-400 line-clamp-2">
-                                {video.description}
-                              </p>
-                              <div className="text-[11px] text-zinc-500 pt-0.5">
-                                {video.viewsText} · {video.createdAtText}
-                              </div>
-                            </div>
-                          </div>
-
-                          {video.numericId != null && (
-                            <div className="px-4 pb-3.5">
-                              <InteractionPanel
-                                targetId={video.numericId}
-                                vm={vm.videoVM.interactions}
-                                initialLikes={video.likesCount}
-                                initialComments={video.commentsCount}
-                                initialShares={video.sharesCount}
-                                shareUrl={shareUrl}
-                              />
-                            </div>
+                        <VideoCard
+                          key={menuKey}
+                          video={video}
+                          variant="grid"
+                          badgeText="VIDEO"
+                          menuOpen={openMenuKey === menuKey}
+                          onToggleMenu={() =>
+                            setOpenMenuKey((prev) =>
+                              prev === menuKey ? null : menuKey
+                            )
+                          }
+                          onReport={() =>
+                            handleOpenReport(
+                              video.id,
+                              video.numericId,
+                              video.title
+                            )
+                          }
+                          share={buildShareProps(
+                            menuKey,
+                            video.id,
+                            video.numericId
                           )}
-                        </article>
+                        />
                       );
                     })}
                   </div>
@@ -314,9 +461,14 @@ export function HomeView() {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Radio className="w-4 h-4 text-[#b8f53b]" />
-                    <h2 className="text-sm font-bold text-white">Kênh đang phát trực tiếp</h2>
+                    <h2 className="text-sm font-bold text-white">
+                      Kênh đang phát trực tiếp
+                    </h2>
                   </div>
-                  <Link href="/livestreams" className="text-xs text-[#b8f53b] hover:underline">
+                  <Link
+                    href="/livestreams"
+                    className="text-xs text-[#b8f53b] hover:underline"
+                  >
                     Mở phòng live
                   </Link>
                 </div>
@@ -347,7 +499,9 @@ export function HomeView() {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <MessageSquare className="w-4 h-4 text-[#b8f53b]" />
-                    <h2 className="text-base font-bold text-white">Bài viết từ cộng đồng</h2>
+                    <h2 className="text-base font-bold text-white">
+                      Bài viết từ cộng đồng
+                    </h2>
                   </div>
                   <Link
                     href="/posts"
@@ -385,70 +539,15 @@ export function HomeView() {
                         : `/posts?postId=${post.id}`;
 
                       return (
-                        <article
+                        <PostCard
                           key={post.id}
-                          className="rounded-2xl border border-zinc-800/80 bg-zinc-950 p-5 space-y-3.5"
-                        >
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-3">
-                              <img
-                                src={post.authorAvatarUrl}
-                                alt={post.authorName}
-                                className="w-9 h-9 rounded-full bg-zinc-900 border border-zinc-800 object-cover"
-                              />
-                              <div>
-                                <p className="text-xs font-semibold text-white">
-                                  {post.authorName}
-                                </p>
-                                <p className="text-[11px] text-zinc-500">
-                                  trong {post.communityLabel} · {post.createdAtText}
-                                </p>
-                              </div>
-                            </div>
-                            <span className="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-[10px] font-semibold tracking-wider text-zinc-400 uppercase">
-                              {post.badgeLabel === "IMAGE" ? "HÌNH ẢNH" : "BÀI VIẾT"}
-                            </span>
-                          </div>
-
-                          <div
-                            className={`grid gap-4 ${
-                              post.imageUrls.length > 0
-                                ? "grid-cols-1 md:grid-cols-12 items-start"
-                                : "grid-cols-1"
-                            }`}
-                          >
-                            <div
-                              className={
-                                post.imageUrls.length > 0
-                                  ? "md:col-span-7"
-                                  : ""
-                              }
-                            >
-                              <p className="text-sm text-zinc-200 whitespace-pre-line leading-relaxed">
-                                {post.content}
-                              </p>
-                            </div>
-
-                            {post.imageUrls.length > 0 && (
-                              <div className="md:col-span-5 grid grid-cols-1 gap-2">
-                                <img
-                                  src={post.imageUrls[0]}
-                                  alt={post.authorName}
-                                  className="w-full max-h-52 rounded-xl object-cover border border-zinc-800/80 bg-zinc-900"
-                                />
-                              </div>
-                            )}
-                          </div>
-
-                          <InteractionPanel
-                            targetId={post.id}
-                            vm={vm.postVM.interactions}
-                            initialLikes={post.likesCount}
-                            initialComments={post.commentsCount}
-                            initialShares={0}
-                            shareUrl={shareUrl}
-                          />
-                        </article>
+                          post={post}
+                          interactions={vm.postVM.interactions}
+                          shareUrl={shareUrl}
+                          onImageClick={setLightbox}
+                          onReport={setReportTarget}
+                          fallbackImageSrc={DEFAULT_THUMBNAIL_FALLBACK}
+                        />
                       );
                     })}
                   </div>
@@ -461,32 +560,49 @@ export function HomeView() {
           <aside className="xl:col-span-4 space-y-5">
             <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950 p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-white">Đang phát trên LeeMed</h3>
-                <Link href="/livestreams" className="text-[11px] text-[#b8f53b] hover:underline">
+                <h3 className="text-sm font-semibold text-white">
+                  Đang phát trên LeeMed
+                </h3>
+                <Link
+                  href="/livestreams"
+                  className="text-[11px] text-[#b8f53b] hover:underline"
+                >
                   Xem tất cả
                 </Link>
               </div>
               <div className="space-y-2.5 text-xs">
                 {MOCK_LIVE_CHANNELS.map((ch) => (
-                  <div key={ch.id} className="flex items-center justify-between">
+                  <div
+                    key={ch.id}
+                    className="flex items-center justify-between"
+                  >
                     <div>
                       <p className="font-medium text-white">{ch.name}</p>
                       <p className="text-[11px] text-zinc-500">{ch.game}</p>
                     </div>
-                    <span className="text-[11px] text-zinc-400">{ch.viewers}</span>
+                    <span className="text-[11px] text-zinc-400">
+                      {ch.viewers}
+                    </span>
                   </div>
                 ))}
               </div>
             </div>
 
             <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950 p-4 space-y-3">
-              <h3 className="text-sm font-semibold text-white">Kênh đã đăng ký</h3>
+              <h3 className="text-sm font-semibold text-white">
+                Kênh đã đăng ký
+              </h3>
               <div className="space-y-2.5 text-xs">
                 {MOCK_LIVE_CHANNELS.filter((c) => c.subscribed).map((ch) => (
-                  <div key={ch.id} className="flex items-center justify-between">
+                  <div
+                    key={ch.id}
+                    className="flex items-center justify-between"
+                  >
                     <div>
                       <p className="font-medium text-white">{ch.name}</p>
-                      <p className="text-[11px] text-zinc-500">Đã theo dõi · Đang phát trực tiếp</p>
+                      <p className="text-[11px] text-zinc-500">
+                        Đã theo dõi · Đang phát trực tiếp
+                      </p>
                     </div>
                     <span className="w-2 h-2 rounded-full bg-[#b8f53b]" />
                   </div>
@@ -496,18 +612,27 @@ export function HomeView() {
 
             <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950 p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-white">Tìm cộng đồng của bạn</h3>
+                <h3 className="text-sm font-semibold text-white">
+                  Tìm cộng đồng của bạn
+                </h3>
                 <Users className="w-4 h-4 text-zinc-500" />
               </div>
-              <p className="text-[11px] text-zinc-500">Thế giới rộng lớn, đồng đội tuyệt vời.</p>
+              <p className="text-[11px] text-zinc-500">
+                Thế giới rộng lớn, đồng đội tuyệt vời.
+              </p>
               <div className="space-y-2.5 text-xs">
                 {vm.suggestedCommunities.map((comm) => {
                   const joined = vm.joinedCommunities.has(comm.name);
                   return (
-                    <div key={comm.id} className="flex items-center justify-between gap-2">
+                    <div
+                      key={comm.id}
+                      className="flex items-center justify-between gap-2"
+                    >
                       <div>
                         <p className="font-medium text-white">{comm.name}</p>
-                        <p className="text-[11px] text-zinc-500">{comm.membersLabel}</p>
+                        <p className="text-[11px] text-zinc-500">
+                          {comm.membersLabel}
+                        </p>
                       </div>
                       <button
                         type="button"
@@ -538,12 +663,93 @@ export function HomeView() {
 
       <Footer />
 
+      {/* Lightbox xem ảnh phóng to */}
+      {lightbox && (
+        <div
+          onClick={() => setLightbox(null)}
+          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-5xl w-full flex flex-col items-center gap-3"
+          >
+            <div className="w-full flex items-center justify-between text-xs text-zinc-300">
+              <span>
+                {lightbox.caption ? `${lightbox.caption} · ` : ""}
+                Ảnh {lightbox.index + 1} / {lightbox.images.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => setLightbox(null)}
+                title="Đóng (ESC)"
+                className="p-2 rounded-lg bg-zinc-900/90 border border-zinc-800 text-zinc-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="relative w-full flex items-center justify-center">
+              {lightbox.images.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightbox((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            index:
+                              (prev.index - 1 + prev.images.length) %
+                              prev.images.length,
+                          }
+                        : null
+                    )
+                  }
+                  title="Ảnh trước"
+                  className="absolute left-2 z-10 p-2.5 rounded-full bg-zinc-900/85 border border-zinc-700 text-white hover:border-[#b8f53b] cursor-pointer"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+              )}
+
+              <img
+                src={lightbox.images[lightbox.index]}
+                alt={`Ảnh phóng to ${lightbox.index + 1}`}
+                onError={(e) => handleImgFallback(e, DEFAULT_THUMBNAIL_FALLBACK)}
+                className="max-h-[82vh] max-w-full rounded-2xl object-contain border border-zinc-800 bg-zinc-950"
+              />
+
+              {lightbox.images.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightbox((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            index: (prev.index + 1) % prev.images.length,
+                          }
+                        : null
+                    )
+                  }
+                  title="Ảnh tiếp theo"
+                  className="absolute right-2 z-10 p-2.5 rounded-full bg-zinc-900/85 border border-zinc-700 text-white hover:border-[#b8f53b] cursor-pointer"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Auth Prompt Modal */}
       {vm.postVM.authPromptOpen && (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
           <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-950 p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-white">Yêu cầu đăng nhập</h2>
+              <h2 className="text-base font-bold text-white">
+                Yêu cầu đăng nhập
+              </h2>
               <button
                 type="button"
                 onClick={vm.postVM.closeAuthPrompt}
@@ -584,7 +790,9 @@ export function HomeView() {
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
           <div className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-zinc-950 p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-white">Tạo bài viết mới</h2>
+              <h2 className="text-base font-bold text-white">
+                Tạo bài viết mới
+              </h2>
               <button
                 type="button"
                 onClick={vm.postVM.closeComposer}
@@ -595,7 +803,9 @@ export function HomeView() {
             </div>
 
             <div>
-              <label className="block text-xs text-zinc-400 mb-1.5">Nội dung</label>
+              <label className="block text-xs text-zinc-400 mb-1.5">
+                Nội dung
+              </label>
               <textarea
                 rows={4}
                 value={vm.postVM.draftContent}
@@ -643,6 +853,9 @@ export function HomeView() {
                       <img
                         src={url}
                         alt={`Xem trước ${idx + 1}`}
+                        onError={(e) =>
+                          handleImgFallback(e, DEFAULT_THUMBNAIL_FALLBACK)
+                        }
                         className="w-full h-full object-cover"
                       />
                       <button
@@ -678,6 +891,16 @@ export function HomeView() {
             </div>
           </div>
         </div>
+      )}
+
+      {reportTarget && (
+        <ReportModal
+          open={Boolean(reportTarget)}
+          targetId={reportTarget.targetId}
+          targetType={reportTarget.targetType}
+          targetTitle={reportTarget.title}
+          onClose={() => setReportTarget(null)}
+        />
       )}
     </div>
   );

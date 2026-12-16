@@ -125,6 +125,13 @@ function fallbackIdFromHandle(handle: string): number {
   return hash > 0 ? hash : 1;
 }
 
+function buildProfileHandlePath(handle?: string | null): string {
+  const cleanHandle = (handle ?? "").replace(/^@/, "").trim();
+  return cleanHandle
+    ? `/profile/@${encodeURIComponent(cleanHandle)}`
+    : "/profile";
+}
+
 export function PublicProfileView({
   username,
   profile,
@@ -149,7 +156,7 @@ export function PublicProfileView({
     typeof isFollowing === "boolean" ? isFollowing : fallbackFollowing;
 
   const displayName = profile?.displayName || profile?.username || username;
-  const handle = profile?.username || username;
+  const handle = (profile?.username || username).replace(/^@/, "").trim() || username;
   const role = (profile?.role || "VIEWER").toUpperCase();
   const isCreator = role === "CREATOR" || role === "ADMIN";
   const avatarSrc =
@@ -472,32 +479,37 @@ export function PublicProfileView({
                     {profile?.followingCreators &&
                     profile.followingCreators.length > 0 ? (
                       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        {profile.followingCreators.map((creator, index) => (
-                          <Link
-                            key={`${creator.username}-${index}`}
-                            href={`/creators/${creator.username}`}
-                            className="flex items-center gap-3 rounded-xl border border-[#242923] bg-[#0f110f] p-3 hover:border-[#3a4a24] transition"
-                          >
-                            <img
-                              src={
-                                creator.avatarUrl ||
-                                `https://api.dicebear.com/9.x/avataaars/svg?seed=${encodeURIComponent(
-                                  creator.username
-                                )}`
-                              }
-                              alt={creator.displayName || creator.username}
-                              className="h-10 w-10 rounded-full border border-[#2b312a] object-cover"
-                            />
-                            <div className="min-w-0">
-                              <p className="truncate text-xs font-semibold text-white">
-                                {creator.displayName || creator.username}
-                              </p>
-                              <p className="truncate text-[11px] text-[#7c8479]">
-                                @{creator.username}
-                              </p>
-                            </div>
-                          </Link>
-                        ))}
+                        {profile.followingCreators.map((creator, index) => {
+                          const cleanCreatorHandle = creator.username
+                            .replace(/^@/, "")
+                            .trim();
+                          return (
+                            <Link
+                              key={`${creator.username}-${index}`}
+                              href={buildProfileHandlePath(cleanCreatorHandle)}
+                              className="flex items-center gap-3 rounded-xl border border-[#242923] bg-[#0f110f] p-3 hover:border-[#3a4a24] transition"
+                            >
+                              <img
+                                src={
+                                  creator.avatarUrl ||
+                                  `https://api.dicebear.com/9.x/avataaars/svg?seed=${encodeURIComponent(
+                                    cleanCreatorHandle || creator.username
+                                  )}`
+                                }
+                                alt={creator.displayName || cleanCreatorHandle}
+                                className="h-10 w-10 rounded-full border border-[#2b312a] object-cover"
+                              />
+                              <div className="min-w-0">
+                                <p className="truncate text-xs font-semibold text-white">
+                                  {creator.displayName || cleanCreatorHandle}
+                                </p>
+                                <p className="truncate text-[11px] text-[#7c8479]">
+                                  @{cleanCreatorHandle}
+                                </p>
+                              </div>
+                            </Link>
+                          );
+                        })}
                       </div>
                     ) : (
                       <p className="mt-3 text-xs text-[#7c8479]">
