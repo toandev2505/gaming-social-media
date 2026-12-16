@@ -19,4 +19,9 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
     @EntityGraph(attributePaths = "mediaUrls")
     Page<Post> findAllByAccountIdAndStatusOrderByCreatedAtDesc(Long accountId, PostStatus status, Pageable pageable);
+
+    Page<Post> findAllByStatusAndContentContainingIgnoreCaseOrderByCreatedAtDesc(
+            PostStatus status, String content, Pageable pageable
+    );
+
 }

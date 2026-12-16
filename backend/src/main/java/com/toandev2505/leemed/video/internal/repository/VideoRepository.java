@@ -30,4 +30,10 @@ public interface VideoRepository extends JpaRepository<Video, Long> {
     int incrementViewCount(@Param("videoId") Long videoId);
 
     boolean existsByIdAndStatus(Long videoId, VideoStatus videoStatus);
+
+    Page<Video> findAllByStatusAndTitleContainingIgnoreCaseOrStatusAndDescriptionContainingIgnoreCase(
+            VideoStatus status1, String title,
+            VideoStatus status2, String description,
+            Pageable pageable
+    );
 }
