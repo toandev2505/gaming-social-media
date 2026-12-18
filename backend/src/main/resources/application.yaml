@@ -18,3 +18,8 @@ security:
 app:
   livestream:
     hls-base-url: http://127.0.0.1:8888
+
+  moderation:
+    base-url: http://localhost:8001
+    timeout-ms: 2000
+    system-reporter-id: 0

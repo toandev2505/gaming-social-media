@@ -7,6 +7,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.Collection;
+import java.util.Optional;
+
 public interface ReportTicketRepository extends JpaRepository<ReportTicket, Long> {
 
     boolean existsByReporterIdAndTargetTypeAndTargetIdAndStatusIn(
@@ -25,4 +28,12 @@ public interface ReportTicketRepository extends JpaRepository<ReportTicket, Long
             Long targetId,
             Pageable pageable
     );
+
+    //suport AI
+    Optional<ReportTicket> findFirstByTargetTypeAndTargetIdAndStatusInOrderByCreatedAtDesc(
+            ReportTargetType targetType,
+            Long targetId,
+            Collection<ReportStatus> statuses
+    );
+
 }
