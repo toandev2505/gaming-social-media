@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+artifacts/*.joblib
+training/datasets/raw/*
+training/datasets/processed/*
+!training/datasets/raw/.gitkeep
+!training/datasets/processed/.gitkeep
+.pytest_cache/
