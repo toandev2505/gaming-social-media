@@ -58,6 +58,47 @@ public class ReportServiceImpl implements ReportService {
         return reportTicketMapper.toResponse(saved);
     }
 
+    //support AI
+    @Override
+    @Transactional
+    public ReportTicketResponse createSystemReport(
+            Long reporterId,
+            Long targetId,
+            ReportTargetType targetType,
+            String reason,
+            Double confidenceScore,
+            String evidenceUrls
+    ) {
+        if (reporterId == null) {
+            throw new IllegalArgumentException("reporterId hệ thống không được để trống");
+        }
+
+        ReportTicket ticket = reportTicketRepository
+                .findFirstByTargetTypeAndTargetIdAndStatusInOrderByCreatedAtDesc(
+                        targetType,
+                        targetId,
+                        List.of(ReportStatus.PENDING, ReportStatus.REVIEWING)
+                )
+                .orElseGet(() -> ReportTicket.builder()
+                        .reporterId(reporterId)
+                        .targetId(targetId)
+                        .targetType(targetType)
+                        .status(ReportStatus.PENDING)
+                        .build());
+
+        ticket.setReason(reason);
+        if (confidenceScore != null) {
+            ticket.setConfidenceScore(confidenceScore);
+        }
+        if (evidenceUrls != null && !evidenceUrls.isBlank()) {
+            ticket.setEvidenceUrls(evidenceUrls);
+        }
+
+        ReportTicket saved = reportTicketRepository.save(ticket);
+        return reportTicketMapper.toResponse(saved);
+    }
+
+
     @Override
     @Transactional(readOnly = true)
     public ReportTicketResponse getReportById(Long reportId, Long currentAccountId, boolean isAdmin) {

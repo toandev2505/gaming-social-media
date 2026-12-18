@@ -12,6 +12,15 @@ public interface ReportService {
 
     ReportTicketResponse createReport(Long reporterId, CreateReportRequest request);
 
+    ReportTicketResponse createSystemReport(
+            Long reporterId,
+            Long targetId,
+            ReportTargetType targetType,
+            String reason,
+            Double confidenceScore,
+            String evidenceUrls
+    );
+
     ReportTicketResponse getReportById(Long reportId, Long currentAccountId, boolean isAdmin);
 
     Page<ReportTicketResponse> getMyReports(Long reporterId, Pageable pageable);

@@ -3,6 +3,8 @@ package com.toandev2505.leemed.video.internal.service.impl;
 import com.toandev2505.leemed.category.entity.GameCategory;
 import com.toandev2505.leemed.category.internal.repository.GameCategoryRepository;
 import com.toandev2505.leemed.core.security.CustomUserDetails;
+import com.toandev2505.leemed.moderation.service.ContentModerationFacade;
+import com.toandev2505.leemed.report.entity.ReportTargetType;
 import com.toandev2505.leemed.video.config.VideoViewGuard;
 import com.toandev2505.leemed.video.dto.UploadVideoRequest;
 import com.toandev2505.leemed.video.dto.VideoResponse;
@@ -36,6 +38,7 @@ public class VideoServiceImpl implements VideoService {
     private final VideoMapper videoMapper;
     private final VideoViewGuard videoViewGuard;
     private final GameCategoryRepository gameCategoryRepository;
+    private final ContentModerationFacade contentModerationFacade;
 
     @Override
     @Transactional
@@ -63,6 +66,19 @@ public class VideoServiceImpl implements VideoService {
 
         Video video = videoMapper.toEntity(request, effectiveCreatorId, VideoStatus.PUBLISHED);
         Video saved = videoRepository.save(video);
+
+        contentModerationFacade.moderateAndReport(
+                "VIDEO_TITLE",
+                request.getTitle(),
+                saved.getId(),
+                ReportTargetType.VIDEO,
+                request.getVideoUrl(),
+                mod -> {
+                    saved.setStatus(VideoStatus.HIDDEN);
+                    videoRepository.save(saved);
+                }
+        );
+
         return enrichCategoryNames(List.of(saved)).get(0);
     }
 
