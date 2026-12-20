@@ -22,7 +22,6 @@ import { useAdminReportsViewModel } from "../viewmodels/useAdminReportsViewModel
 const STATUS_TABS: { value: ReportStatus | ""; label: string }[] = [
   { value: "", label: "Tất cả" },
   { value: "PENDING", label: "Chờ xử lý (PENDING)" },
-  { value: "REVIEWING", label: "Đang xem xét (REVIEWING)" },
   { value: "RESOLVED", label: "Đã xử lý (RESOLVED)" },
   { value: "REJECTED", label: "Từ chối (REJECTED)" },
 ];
@@ -40,8 +39,6 @@ function statusBadgeClass(status: ReportStatus): string {
   switch (status) {
     case "PENDING":
       return "bg-amber-500/15 text-amber-300 border-amber-500/30";
-    case "REVIEWING":
-      return "bg-sky-500/15 text-sky-300 border-sky-500/30";
     case "RESOLVED":
       return "bg-[#b8f53b]/15 text-[#b8f53b] border-[#b8f53b]/30";
     case "REJECTED":
@@ -57,7 +54,7 @@ function formatConfidence(score?: number | null): string {
 export function AdminReportsView() {
   const vm = useAdminReportsViewModel(10);
 
-  const [modalStatus, setModalStatus] = useState<ReportStatus>("REVIEWING");
+  const [modalStatus, setModalStatus] = useState<ReportStatus>("PENDING");
   const [modalScore, setModalScore] = useState<string>("");
 
   useEffect(() => {
@@ -216,16 +213,6 @@ export function AdminReportsView() {
               </p>
               <p className="text-[11px] text-zinc-500 mt-1">
                 Trạng thái PENDING
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950 p-4">
-              <p className="text-xs text-zinc-400">Đang rà soát</p>
-              <p className="text-2xl font-bold text-sky-300 mt-1">
-                {vm.stats.reviewing}
-              </p>
-              <p className="text-[11px] text-zinc-500 mt-1">
-                Trạng thái REVIEWING
               </p>
             </div>
           </div>
@@ -510,7 +497,6 @@ export function AdminReportsView() {
                     className="w-full h-9 px-3 rounded-lg bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-[#b8f53b]"
                   >
                     <option value="PENDING">PENDING</option>
-                    <option value="REVIEWING">REVIEWING</option>
                     <option value="RESOLVED">RESOLVED</option>
                     <option value="REJECTED">REJECTED</option>
                   </select>

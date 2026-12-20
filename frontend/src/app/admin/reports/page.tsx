@@ -1,5 +1,10 @@
+import { AdminGuard } from "@/modules/auth/views/AdminGuard";
 import { AdminReportsView } from "@/modules/reports/views/AdminReportsView";
 
 export default function AdminReportsPage() {
-  return <AdminReportsView />;
+  return (
+    <AdminGuard>
+      <AdminReportsView />
+    </AdminGuard>
+  );
 }

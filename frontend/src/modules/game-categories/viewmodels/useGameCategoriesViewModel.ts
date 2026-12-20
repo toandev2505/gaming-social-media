@@ -22,6 +22,17 @@ const DEFAULT_GENRE_CHIPS = [
   "Phiêu lưu",
 ];
 
+export function slugifyCategoryName(input: string): string {
+  return input
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
 function resolveCoverUrl(item: GameCategoryResponse): string {
   const trimmed = item.iconUrl?.trim();
   if (trimmed) return trimmed;
@@ -53,10 +64,11 @@ export function useGameCategoriesViewModel() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
 
-  // Admin modal states (cho @PreAuthorize("hasRole('ADMIN')"))
+  // Admin modal states (khớp @PreAuthorize("hasRole('ADMIN')"))
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [draftName, setDraftName] = useState("");
   const [draftSlug, setDraftSlug] = useState("");
+  const [slugTouched, setSlugTouched] = useState(false);
   const [draftIconUrl, setDraftIconUrl] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -65,12 +77,18 @@ export function useGameCategoriesViewModel() {
     | { role?: string; roles?: string[] }
     | null;
   const isAuthenticated = Boolean(session.token);
-  const isAdmin = Boolean(
-    sessionUser?.role?.includes("ADMIN") ||
-      sessionUser?.roles?.some((r) => r.includes("ADMIN"))
-  );
 
-  // Đọc danh sách danh mục đã theo dõi từ localStorage
+  const normalizedRole = (session.role || sessionUser?.role || "")
+    .trim()
+    .toUpperCase()
+    .replace(/^ROLE_/, "");
+
+  const isAdmin =
+    normalizedRole === "ADMIN" ||
+    Boolean(sessionUser?.roles?.some((r) => r.toUpperCase().includes("ADMIN")));
+
+  const canManageCategories = isAuthenticated && isAdmin;
+
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(FOLLOWED_STORAGE_KEY);
@@ -149,9 +167,23 @@ export function useGameCategoriesViewModel() {
     });
   };
 
+  const handleDraftNameChange = (value: string) => {
+    setDraftName(value);
+    if (!slugTouched) {
+      setDraftSlug(slugifyCategoryName(value));
+    }
+  };
+
+  const handleDraftSlugChange = (value: string) => {
+    setSlugTouched(true);
+    setDraftSlug(slugifyCategoryName(value));
+  };
+
   const openCreateModal = () => {
+    if (!canManageCategories) return;
     setDraftName("");
     setDraftSlug("");
+    setSlugTouched(false);
     setDraftIconUrl("");
     setErrorMessage(null);
     setCreateModalOpen(true);
@@ -163,32 +195,49 @@ export function useGameCategoriesViewModel() {
   };
 
   const submitCreateCategory = async () => {
+    if (!canManageCategories) {
+      setErrorMessage("Chỉ tài khoản ADMIN mới có quyền tạo danh mục game.");
+      return;
+    }
+
     const trimmedName = draftName.trim();
     if (!trimmedName) {
       setErrorMessage("Tên danh mục game không được để trống.");
       return;
     }
 
-    const generatedSlug =
-      draftSlug.trim() ||
-      trimmedName
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "");
+    if (trimmedName.length > 100) {
+      setErrorMessage("Tên danh mục game tối đa 100 ký tự.");
+      return;
+    }
+
+    const finalSlug = (draftSlug.trim() || slugifyCategoryName(trimmedName)).slice(
+      0,
+      120
+    );
+
+    if (!finalSlug) {
+      setErrorMessage("Không thể tạo slug hợp lệ từ tên danh mục này.");
+      return;
+    }
+
+    const trimmedIcon = draftIconUrl.trim();
+    if (trimmedIcon.length > 500) {
+      setErrorMessage("Icon URL tối đa 500 ký tự.");
+      return;
+    }
 
     try {
       setSubmitting(true);
       setErrorMessage(null);
       await gameCategoryService.create({
         name: trimmedName,
-        slug: generatedSlug,
-        iconUrl: draftIconUrl.trim() || undefined,
+        slug: finalSlug,
+        iconUrl: trimmedIcon || undefined,
         status: true,
       });
       setCreateModalOpen(false);
-      setFeedbackMessage(`Đã tạo danh mục "${trimmedName}".`);
+      setFeedbackMessage(`Đã tạo danh mục game "${trimmedName}".`);
       await fetchCategories();
     } catch (err) {
       if (err instanceof ApiError) {
@@ -202,6 +251,11 @@ export function useGameCategoriesViewModel() {
   };
 
   const deleteCategory = async (category: GameCategoryCardVM) => {
+    if (!canManageCategories) {
+      setErrorMessage("Chỉ tài khoản ADMIN mới có quyền xóa danh mục game.");
+      return;
+    }
+
     try {
       setErrorMessage(null);
       await gameCategoryService.delete(category.id);
@@ -234,13 +288,14 @@ export function useGameCategoriesViewModel() {
     feedbackMessage,
     isAuthenticated,
     isAdmin,
+    canManageCategories,
     createModalOpen,
     openCreateModal,
     closeCreateModal,
     draftName,
-    setDraftName,
+    setDraftName: handleDraftNameChange,
     draftSlug,
-    setDraftSlug,
+    setDraftSlug: handleDraftSlugChange,
     draftIconUrl,
     setDraftIconUrl,
     submitting,

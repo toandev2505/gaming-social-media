@@ -1,11 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  Globe,
-  Languages,
-  Clock,
   Gamepad2,
   Link2,
   UserPlus,
@@ -17,6 +14,8 @@ import {
   Flag,
   Ban,
   ArrowLeft,
+  Copy,
+  X,
 } from "lucide-react";
 import { ReportModal } from "@/modules/reports/views/ReportModal";
 import { Header } from "@/shared/components/layout/Header";
@@ -143,8 +142,11 @@ export function PublicProfileView({
   onToggleFollow,
 }: PublicProfileViewProps) {
   const [fallbackFollowing, setFallbackFollowing] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareUrl, setShareUrl] = useState("");
   const [copiedLink, setCopiedLink] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const shareContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (typeof isFollowing === "boolean") {
@@ -152,11 +154,38 @@ export function PublicProfileView({
     }
   }, [isFollowing]);
 
+  useEffect(() => {
+    if (!shareOpen) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        shareContainerRef.current &&
+        !shareContainerRef.current.contains(event.target as Node)
+      ) {
+        setShareOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setShareOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [shareOpen]);
+
   const activeFollowing =
     typeof isFollowing === "boolean" ? isFollowing : fallbackFollowing;
 
   const displayName = profile?.displayName || profile?.username || username;
-  const handle = (profile?.username || username).replace(/^@/, "").trim() || username;
+  const handle =
+    (profile?.username || username).replace(/^@/, "").trim() || username;
   const role = (profile?.role || "VIEWER").toUpperCase();
   const isCreator = role === "CREATOR" || role === "ADMIN";
   const avatarSrc =
@@ -184,10 +213,24 @@ export function PublicProfileView({
     setFallbackFollowing((prev) => !prev);
   };
 
-  const handleShare = async () => {
-    if (typeof window === "undefined" || !navigator?.clipboard) return;
+  const resolveShareUrl = () => {
+    if (typeof window !== "undefined") {
+      return window.location.href;
+    }
+    return `https://leemed.com/profile/@${handle}`;
+  };
+
+  const handleToggleShare = () => {
+    setShareUrl(resolveShareUrl());
+    setCopiedLink(false);
+    setShareOpen((prev) => !prev);
+  };
+
+  const handleCopyShareUrl = async () => {
+    const targetUrl = shareUrl || resolveShareUrl();
+    if (!targetUrl || typeof navigator?.clipboard === "undefined") return;
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      await navigator.clipboard.writeText(targetUrl);
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2000);
     } catch {
@@ -283,7 +326,7 @@ export function PublicProfileView({
 
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           <div className="mx-auto max-w-6xl space-y-6">
-            {/* Hero Banner / Identity Card */}
+            {/* Thẻ thông tin định danh */}
             <section className="rounded-2xl border border-[#1f241e] bg-[#141714] p-6">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="flex flex-wrap items-center gap-4">
@@ -295,7 +338,11 @@ export function PublicProfileView({
                     />
                     {showOnline && (
                       <span
-                        title={profile?.isOnline ? "Online" : "Active on LeeMed"}
+                        title={
+                          profile?.isOnline
+                            ? "Đang trực tuyến"
+                            : "Hoạt động trên LeeMed"
+                        }
                         className="absolute bottom-0.5 right-0.5 flex h-4 w-4 items-center justify-center rounded-full border-2 border-[#141714] bg-[#c7f44a]"
                       />
                     )}
@@ -312,7 +359,9 @@ export function PublicProfileView({
                       {showOnline && (
                         <span className="inline-flex items-center gap-1 rounded-md border border-[#2b312a] bg-[#191e18] px-2 py-0.5 text-[11px] text-[#c7f44a]">
                           <CircleDot className="h-3 w-3" />
-                          {profile?.isOnline === false ? "Away" : "Online"}
+                          {profile?.isOnline === false
+                            ? "Tạm vắng"
+                            : "Trực tuyến"}
                         </span>
                       )}
                     </div>
@@ -329,7 +378,7 @@ export function PublicProfileView({
                             <strong className="font-semibold text-white">
                               {profile.followersCount}
                             </strong>{" "}
-                            Followers
+                            Người theo dõi
                           </span>
                         )}
                         {profile?.followingCount !== undefined && showFollowing && (
@@ -337,7 +386,7 @@ export function PublicProfileView({
                             <strong className="font-semibold text-white">
                               {profile.followingCount}
                             </strong>{" "}
-                            Following
+                            Đang theo dõi
                           </span>
                         )}
                       </div>
@@ -345,7 +394,7 @@ export function PublicProfileView({
                   </div>
                 </div>
 
-                {/* Actions */}
+                {/* Các nút thao tác */}
                 <div className="flex flex-col items-end gap-2">
                   <div className="flex flex-wrap items-center gap-2.5">
                     {profile?.isOwnProfile && (
@@ -354,7 +403,7 @@ export function PublicProfileView({
                         className="inline-flex items-center gap-1.5 rounded-xl border border-[#2b312a] bg-[#1c201b] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#242923]"
                       >
                         <Settings className="h-3.5 w-3.5" />
-                        <span>Edit profile</span>
+                        <span>Chỉnh sửa hồ sơ</span>
                       </Link>
                     )}
 
@@ -364,7 +413,7 @@ export function PublicProfileView({
                         className="inline-flex items-center gap-1.5 rounded-xl border border-[#3a4a24] bg-[#1e2616] px-3.5 py-2 text-xs font-semibold text-[#c7f44a] hover:bg-[#26311c]"
                       >
                         <Radio className="h-3.5 w-3.5" />
-                        <span>Livestreams</span>
+                        <span>Phát trực tiếp</span>
                       </Link>
                     )}
 
@@ -383,28 +432,80 @@ export function PublicProfileView({
                           <>
                             <Check className="h-3.5 w-3.5" />
                             <span>
-                              {followSubmitting ? "Updating..." : "Following"}
+                              {followSubmitting
+                                ? "Đang cập nhật..."
+                                : "Đang theo dõi"}
                             </span>
                           </>
                         ) : (
                           <>
                             <UserPlus className="h-3.5 w-3.5" />
                             <span>
-                              {followSubmitting ? "Following..." : "Follow"}
+                              {followSubmitting
+                                ? "Đang theo dõi..."
+                                : "Theo dõi"}
                             </span>
                           </>
                         )}
                       </button>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={handleShare}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#2b312a] bg-[#1c201b] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#242923] cursor-pointer"
-                    >
-                      <Share2 className="h-3.5 w-3.5" />
-                      <span>{copiedLink ? "Copied" : "Share"}</span>
-                    </button>
+                    <div ref={shareContainerRef} className="relative">
+                      <button
+                        type="button"
+                        onClick={handleToggleShare}
+                        aria-expanded={shareOpen}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#2b312a] bg-[#1c201b] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#242923] cursor-pointer"
+                      >
+                        <Share2 className="h-3.5 w-3.5" />
+                        <span>Chia sẻ</span>
+                      </button>
+
+                      {shareOpen && (
+                        <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-[#2b312a] bg-[#141714] p-3.5 shadow-2xl z-30 space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-semibold text-white">
+                              Chia sẻ trang cá nhân
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setShareOpen(false)}
+                              aria-label="Đóng"
+                              className="rounded-lg p-1 text-[#8d9689] hover:bg-[#1e231d] hover:text-white cursor-pointer"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              readOnly
+                              value={shareUrl}
+                              onFocus={(e) => e.currentTarget.select()}
+                              className="h-9 flex-1 min-w-0 rounded-xl border border-[#262c25] bg-[#0c0e0c] px-3 text-xs text-[#c6cdc3] outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={handleCopyShareUrl}
+                              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[#c7f44a] px-3 text-xs font-bold text-[#101210] hover:bg-[#d4fa66] transition cursor-pointer"
+                            >
+                              {copiedLink ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5" />
+                                  <span>Đã chép</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3.5 w-3.5" />
+                                  <span>Sao chép</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
 
                     {canReport && (
                       <button
@@ -414,7 +515,7 @@ export function PublicProfileView({
                         className="inline-flex items-center gap-1.5 rounded-xl border border-[#2b312a] bg-[#1c201b] px-3.5 py-2 text-xs font-medium text-zinc-300 hover:border-red-500/40 hover:text-red-400 transition cursor-pointer"
                       >
                         <Flag className="h-3.5 w-3.5" />
-                        <span>Report</span>
+                        <span>Báo cáo</span>
                       </button>
                     )}
                   </div>
@@ -426,24 +527,26 @@ export function PublicProfileView({
               </div>
             </section>
 
-            {/* Main 2-column layout */}
+            {/* Bố cục chính 2 cột */}
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-              {/* Left Column (8 cols) */}
+              {/* Cột trái (8 cột) */}
               <div className="space-y-6 lg:col-span-8">
-                {/* Bio */}
+                {/* Giới thiệu */}
                 <section className="rounded-2xl border border-[#1f241e] bg-[#141714] p-6">
-                  <h2 className="text-lg font-semibold text-white">About</h2>
+                  <h2 className="text-lg font-semibold text-white">
+                    Giới thiệu
+                  </h2>
                   <p className="mt-3 text-sm leading-relaxed text-[#c6cdc3] whitespace-pre-line">
-                    {profile?.bio || "This user hasn't added a bio yet."}
+                    {profile?.bio || "Người dùng này chưa thêm phần giới thiệu."}
                   </p>
                 </section>
 
-                {/* Favorite Games */}
+                {/* Tựa game yêu thích */}
                 <section className="rounded-2xl border border-[#1f241e] bg-[#141714] p-6">
                   <div className="flex items-center gap-2">
                     <Gamepad2 className="h-4 w-4 text-[#c7f44a]" />
                     <h2 className="text-lg font-semibold text-white">
-                      Favorite games
+                      Tựa game yêu thích
                     </h2>
                   </div>
 
@@ -464,16 +567,16 @@ export function PublicProfileView({
                     </div>
                   ) : (
                     <p className="mt-3 text-xs text-[#7c8479]">
-                      No favorite games listed yet.
+                      Chưa có tựa game yêu thích nào được thêm.
                     </p>
                   )}
                 </section>
 
-                {/* Following List (chỉ hiển thị khi showFollowingList bật) */}
+                {/* Danh sách đang theo dõi */}
                 {showFollowing && (
                   <section className="rounded-2xl border border-[#1f241e] bg-[#141714] p-6">
                     <h2 className="text-lg font-semibold text-white">
-                      Following list
+                      Đang theo dõi
                     </h2>
 
                     {profile?.followingCreators &&
@@ -513,57 +616,18 @@ export function PublicProfileView({
                       </div>
                     ) : (
                       <p className="mt-3 text-xs text-[#7c8479]">
-                        Following list is visible on this profile.
+                        Danh sách đang theo dõi được hiển thị công khai trên trang này.
                       </p>
                     )}
                   </section>
                 )}
               </div>
 
-              {/* Right Column (4 cols) */}
+              {/* Cột phải (4 cột) - Liên kết mạng xã hội */}
               <aside className="space-y-6 lg:col-span-4">
-                {/* Region & Preferences */}
                 <div className="rounded-2xl border border-[#1f241e] bg-[#141714] p-6">
                   <h3 className="text-base font-semibold text-white">
-                    Profile details
-                  </h3>
-                  <dl className="mt-4 space-y-3 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="inline-flex items-center gap-1.5 text-[#7c8479]">
-                        <Globe className="h-3.5 w-3.5 text-[#9ba397]" />
-                        <span>Country / region</span>
-                      </dt>
-                      <dd className="font-semibold text-white">
-                        {profile?.country || "—"}
-                      </dd>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="inline-flex items-center gap-1.5 text-[#7c8479]">
-                        <Languages className="h-3.5 w-3.5 text-[#9ba397]" />
-                        <span>Language</span>
-                      </dt>
-                      <dd className="font-semibold text-white">
-                        {profile?.language || "—"}
-                      </dd>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="inline-flex items-center gap-1.5 text-[#7c8479]">
-                        <Clock className="h-3.5 w-3.5 text-[#9ba397]" />
-                        <span>Time zone</span>
-                      </dt>
-                      <dd className="font-semibold text-white">
-                        {profile?.timezone || "—"}
-                      </dd>
-                    </div>
-                  </dl>
-                </div>
-
-                {/* Social Links */}
-                <div className="rounded-2xl border border-[#1f241e] bg-[#141714] p-6">
-                  <h3 className="text-base font-semibold text-white">
-                    Social links
+                    Liên kết mạng xã hội
                   </h3>
                   {links.length > 0 ? (
                     <ul className="mt-4 space-y-2.5 text-xs">
@@ -583,7 +647,7 @@ export function PublicProfileView({
                     </ul>
                   ) : (
                     <p className="mt-3 text-xs text-[#7c8479]">
-                      No social links shared yet.
+                      Chưa chia sẻ liên kết mạng xã hội nào.
                     </p>
                   )}
                 </div>
