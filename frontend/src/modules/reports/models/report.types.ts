@@ -8,7 +8,6 @@ export type ReportTargetType =
 
 export type ReportStatus =
   | "PENDING"
-  | "REVIEWING"
   | "RESOLVED"
   | "REJECTED";
 

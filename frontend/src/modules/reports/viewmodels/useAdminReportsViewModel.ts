@@ -82,13 +82,11 @@ export function useAdminReportsViewModel(pageSize = 10) {
 
   const stats = useMemo(() => {
     let pending = 0;
-    let reviewing = 0;
     let highRisk = 0;
     let resolved = 0;
 
     for (const r of reports) {
       if (r.status === "PENDING") pending += 1;
-      if (r.status === "REVIEWING") reviewing += 1;
       if (r.status === "RESOLVED") resolved += 1;
       if (typeof r.confidenceScore === "number" && r.confidenceScore >= 0.85) {
         highRisk += 1;
@@ -98,7 +96,6 @@ export function useAdminReportsViewModel(pageSize = 10) {
     return {
       total: totalElements,
       pending,
-      reviewing,
       highRisk,
       resolved,
     };
