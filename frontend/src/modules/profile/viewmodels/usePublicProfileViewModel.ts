@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "@/core/api/http-client";
 import { getStoredSession } from "@/modules/auth/models/auth.session";
+import { postService } from "@/modules/posts/models/post.service";
+import { PostResponse } from "@/modules/posts/models/post.types";
+import { videoService } from "@/modules/videos/models/video.service";
+import { VideoResponse } from "@/modules/videos/models/video.types";
 import { profileService } from "../models/profile.service";
 import { FollowUserItemResponse, ProfileResponse } from "../models/profile.types";
 import { PublicProfileData } from "../views/PublicProfileView";
@@ -128,6 +132,8 @@ function extractItemId(item: FollowUserItemResponse): number | null {
 
 export function usePublicProfileViewModel(username: string) {
   const [profile, setProfile] = useState<PublicProfileData | null>(null);
+  const [posts, setPosts] = useState<PostResponse[]>([]);
+  const [videos, setVideos] = useState<VideoResponse[]>([]);
   const [isFollowing, setIsFollowing] = useState(false);
   const [followSubmitting, setFollowSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -138,6 +144,8 @@ export function usePublicProfileViewModel(username: string) {
     const cleanUsername = normalizeUsername(username);
     if (!cleanUsername) {
       setProfile(null);
+      setPosts([]);
+      setVideos([]);
       setErrorMessage("Thiếu username để tải trang cá nhân.");
       setLoading(false);
       return;
@@ -173,18 +181,25 @@ export function usePublicProfileViewModel(username: string) {
       let followingCount = 0;
       let followingItems: FollowUserItemResponse[] = [];
       let currentlyFollowing = false;
+      let loadedPosts: PostResponse[] = [];
+      let loadedVideos: VideoResponse[] = [];
 
       if (Number.isFinite(targetId) && targetId > 0) {
-        const [followersPage, followingPage, myFollowingPage] =
-          await Promise.all([
-            profileService.getFollowers(targetId, 0, 50).catch(() => null),
-            profileService.getFollowing(targetId, 0, 20).catch(() => null),
-            !isOwn && currentAccountId !== null
-              ? profileService
-                  .getFollowing(currentAccountId, 0, 100)
-                  .catch(() => null)
-              : Promise.resolve(null),
-          ]);
+        const [
+          followersPage,
+          followingPage,
+          myFollowingPage,
+          postsPage,
+          videosPage,
+        ] = await Promise.all([
+          profileService.getFollowers(targetId, 0, 50).catch(() => null),
+          profileService.getFollowing(targetId, 0, 20).catch(() => null),
+          !isOwn && currentAccountId !== null
+            ? profileService.getFollowing(currentAccountId, 0, 100).catch(() => null)
+            : Promise.resolve(null),
+          postService.getPosts({ accountId: targetId, page: 0, size: 10 }).catch(() => null),
+          videoService.getVideos({ creatorId: targetId, page: 0, size: 10 }).catch(() => null),
+        ]);
 
         if (followersPage) {
           followersCount = Number(followersPage.totalElements ?? 0);
@@ -224,16 +239,30 @@ export function usePublicProfileViewModel(username: string) {
           followingCount = Number(followingPage.totalElements ?? 0);
           followingItems = followingPage.content;
         }
+
+        loadedPosts = (postsPage?.content ?? []).filter(
+          (p) => (p.status ?? "").toUpperCase() !== "DELETED"
+        );
+        loadedVideos = (videosPage?.content ?? []).filter(
+          (v) => (v.status ?? "").toUpperCase() !== "DELETED"
+        );
       }
 
       setIsFollowing(currentlyFollowing);
+      setPosts(loadedPosts);
+      setVideos(loadedVideos);
+
+      const resolvedRole =
+        rawData.role ??
+        (rawData.isCreator ? "CREATOR" : undefined) ??
+        (isOwn ? currentUser.role || undefined : undefined);
 
       const mapped: PublicProfileData = {
         id: rawData.id,
         accountId: rawData.accountId,
         username: cleanUsername,
         displayName: rawData.displayName ?? undefined,
-        role: isOwn ? currentUser.role || undefined : undefined,
+        role: resolvedRole,
         status: rawData.status ?? rawData.accountStatus ?? undefined,
         isBanned: rawData.isBanned ?? rawData.banned ?? undefined,
         avatarUrl: rawData.avatarUrl ?? undefined,
@@ -256,6 +285,8 @@ export function usePublicProfileViewModel(username: string) {
       setProfile(mapped);
     } catch (err) {
       setProfile(null);
+      setPosts([]);
+      setVideos([]);
       if (err instanceof ApiError) {
         setErrorMessage(
           err.status === 404
@@ -344,6 +375,8 @@ export function usePublicProfileViewModel(username: string) {
 
   return {
     profile,
+    posts,
+    videos,
     isFollowing,
     followSubmitting,
     followError,

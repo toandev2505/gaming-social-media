@@ -43,6 +43,9 @@ export function buildQuickCategories(
 export interface ProfileResponse {
   id?: number;
   accountId: number;
+  username?: string | null;
+  role?: string | null;
+  isCreator?: boolean;
   displayName?: string | null;
   avatarUrl?: string | null;
   bio?: string | null;

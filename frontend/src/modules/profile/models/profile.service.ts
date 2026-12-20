@@ -39,18 +39,20 @@ export const profileService = {
     return unwrapItem<ProfileResponse>(res);
   },
 
-  getProfileByUsername(username: string): Promise<ProfileResponse> {
+  async getProfileByUsername(username: string): Promise<ProfileResponse> {
     const cleanUsername = decodeURIComponent(username)
       .replace(/^@/, "")
       .trim();
 
-    return getJson<ProfileResponse>(
+    const res = await getJson<unknown>(
       `/api/v1/profiles/username/${encodeURIComponent(cleanUsername)}`
     );
+    return unwrapItem<ProfileResponse>(res);
   },
 
-  getProfileByAccountId(accountId: number | string): Promise<ProfileResponse> {
-    return getJson<ProfileResponse>(`/api/v1/profiles/${accountId}`);
+  async getProfileByAccountId(accountId: number | string): Promise<ProfileResponse> {
+    const res = await getJson<unknown>(`/api/v1/profiles/${accountId}`);
+    return unwrapItem<ProfileResponse>(res);
   },
 
   async updateMyProfile(payload: UpdateProfileRequest): Promise<ProfileResponse> {
