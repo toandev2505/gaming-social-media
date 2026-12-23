@@ -30,45 +30,68 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        http
+        return http
                 .cors(Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex
-                        .authenticationEntryPoint(authenticationEntryPoint) // Trả 401 khi chưa đăng nhập / token lỗi
-                        .accessDeniedHandler(accessDeniedHandler)           // Trả 403 khi sai role / không đủ quyền
+                        .authenticationEntryPoint(authenticationEntryPoint) // 401
+                        .accessDeniedHandler(accessDeniedHandler)           // 403
                 )
                 .authorizeHttpRequests(auth -> auth
                         // 1. Public endpoints
                         .requestMatchers("/api/v1/auth/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/videos/**").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/posts",
                                 "/api/v1/posts/**",
+                                "/api/v1/videos/**",
+                                "/api/v1/livestreams",
+                                "/api/v1/livestreams/{roomId:[0-9]+}",
+                                "/api/v1/game-categories",
+                                "/api/v1/game-categories/**",
+                                "/api/v1/profiles/username/**",
+                                "/api/v1/profiles/{accountId}",
+                                "/api/v1/search",
+                                "/api/v1/search/**",
                                 "/api/v1/interactions/summary",
-                                "/api/v1/interactions/comments").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/livestreams", "/api/v1/livestreams/{roomId:[0-9]+}").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/game-categories", "/api/v1/game-categories/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/profiles/username/**",
-                                "/api/v1/profiles/{accountId}").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/search", "/api/v1/search/**").permitAll()
-
+                                "/api/v1/interactions/comments"
+                        ).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/videos/*/view").permitAll()
+
                         // 2. Admin-only endpoints
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/reports",
+                                "/api/v1/creator-applications"
+                        ).hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH,
+                                "/api/v1/reports/*/status",
+                                "/api/v1/creator-applications/*/review"
+                        ).hasRole("ADMIN")
 
-                        // 3. Creator endpoints
+                        // 3. Creator endpoints (đặt trước .anyRequest().authenticated())
                         .requestMatchers(HttpMethod.POST, "/api/v1/videos/**").hasAnyRole("CREATOR", "ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/videos/**").hasAnyRole("CREATOR", "ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/videos/**").hasAnyRole("CREATOR", "ADMIN")
 
-                        // 4. Các endpoint còn lại yêu cầu đã đăng nhập
-                        .requestMatchers("/api/v1/wallets/**").authenticated()
+                        // 4. Authenticated endpoints (mọi route còn lại đều đã rơi vào anyRequest())
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/v1/reports",
+                                "/api/v1/creator-applications",
+                                "/api/v1/creator-applications/me"
+                        ).authenticated()
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/reports/me",
+                                "/api/v1/reports/*"
+                        ).authenticated()
+                        .requestMatchers(
+                                "/api/v1/wallets/**",
+                                "/api/v1/creator-applications/me"
+                        ).authenticated()
                         .anyRequest().authenticated()
                 )
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
-
-        return http.build();
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .build();
     }
 
     @Bean

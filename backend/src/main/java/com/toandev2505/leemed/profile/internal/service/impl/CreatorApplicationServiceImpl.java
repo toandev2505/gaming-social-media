@@ -7,11 +7,10 @@ import com.toandev2505.leemed.profile.dto.CreatorApplicationResponse;
 import com.toandev2505.leemed.profile.dto.ReviewCreatorApplicationRequest;
 import com.toandev2505.leemed.profile.dto.SubmitCreatorApplicationRequest;
 import com.toandev2505.leemed.profile.entity.ApplicationStatus;
-import com.toandev2505.leemed.profile.entity.ChannelStatus;
 import com.toandev2505.leemed.profile.entity.CreatorApplication;
-import com.toandev2505.leemed.profile.entity.CreatorChannel;
+import com.toandev2505.leemed.profile.entity.Profile;
 import com.toandev2505.leemed.profile.internal.repository.CreatorApplicationRepository;
-import com.toandev2505.leemed.profile.internal.repository.CreatorChannelRepository;
+import com.toandev2505.leemed.profile.internal.repository.ProfileRepository;
 import com.toandev2505.leemed.profile.internal.service.CreatorApplicationService;
 import com.toandev2505.leemed.profile.mapper.CreatorApplicationMapper;
 import jakarta.persistence.EntityNotFoundException;
@@ -23,55 +22,73 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Locale;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
 public class CreatorApplicationServiceImpl implements CreatorApplicationService {
 
     private final CreatorApplicationRepository applicationRepository;
-    private final CreatorChannelRepository channelRepository;
+    private final ProfileRepository profileRepository;
     private final AccountRepository accountRepository;
     private final CreatorApplicationMapper creatorApplicationMapper;
 
     @Override
     @Transactional
     public CreatorApplicationResponse submitApplication(Long accountId, SubmitCreatorApplicationRequest request) {
-        if (channelRepository.existsByAccountId(accountId)) {
-            throw new IllegalStateException("Tài khoản này đã có kênh Creator");
+        if (!request.isAgreedToTerms()) {
+            throw new IllegalArgumentException("Bạn cần đồng ý điều khoản Creator trước khi gửi đơn");
+        }
+
+        Account account = accountRepository.findById(accountId)
+                .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy tài khoản"));
+        if (account.getRole() == AccountRole.CREATOR) {
+            throw new IllegalStateException("Tài khoản này đã là Creator");
         }
         if (applicationRepository.existsByAccountIdAndStatus(accountId, ApplicationStatus.PENDING)) {
             throw new IllegalStateException("Bạn đang có một đơn đăng ký chờ xét duyệt");
         }
 
-        String normalizedHandle = request.getDesiredHandle().trim().toLowerCase(Locale.ROOT);
-        if (channelRepository.existsByHandleIgnoreCase(normalizedHandle)
-                || applicationRepository.existsByDesiredHandleIgnoreCaseAndStatus(normalizedHandle, ApplicationStatus.PENDING)) {
-            throw new IllegalArgumentException("Handle kênh này đã có người sử dụng hoặc đang chờ duyệt");
+        String normalizedHandle = normalizeHandle(request.getDesiredHandle());
+        if (normalizedHandle == null || normalizedHandle.length() <= 1) {
+            throw new IllegalArgumentException("Handle kênh không hợp lệ");
+        }
+
+        String desiredName = trimToNull(request.getDesiredChannelName());
+        if (desiredName == null) {
+            throw new IllegalArgumentException("Tên kênh không được để trống");
+        }
+
+        if (applicationRepository.existsByDesiredHandleIgnoreCaseAndStatus(normalizedHandle, ApplicationStatus.PENDING)
+                || profileRepository.existsByDisplayNameIgnoreCase(desiredName)) {
+            throw new IllegalArgumentException("Tên kênh hoặc handle này đang được sử dụng hoặc chờ duyệt");
         }
 
         CreatorApplication application = CreatorApplication.builder()
                 .accountId(accountId)
-                .desiredChannelName(request.getDesiredChannelName().trim())
+                .desiredChannelName(desiredName)
                 .desiredHandle(normalizedHandle)
-                .channelDescription(request.getChannelDescription() != null ? request.getChannelDescription().trim() : null)
-                .primaryGameCategoryId(request.getPrimaryGameCategoryId())
-                .fullName(request.getFullName().trim())
-                .contactPhone(request.getContactPhone() != null ? request.getContactPhone().trim() : null)
-                .portfolioLinks(request.getPortfolioLinks())
-                .reasonToJoin(request.getReasonToJoin())
-                .agreedToTerms(request.isAgreedToTerms())
+                .channelDescription(trimToNull(request.getChannelDescription()))
+                .portfolioLinks(trimToNull(request.getPortfolioLinks()))
+                .agreedToTerms(true)
                 .status(ApplicationStatus.PENDING)
                 .build();
 
         return creatorApplicationMapper.toResponse(applicationRepository.save(application));
     }
 
+    @Transactional(readOnly = true)
+    @Override
+    public Optional<CreatorApplicationResponse> findLatestMyApplication(Long accountId) {
+        return applicationRepository.findFirstByAccountIdOrderByCreatedAtDesc(accountId)
+                .map(creatorApplicationMapper::toResponse);
+    }
+
     @Override
     @Transactional(readOnly = true)
     public CreatorApplicationResponse getLatestMyApplication(Long accountId) {
-        CreatorApplication application = applicationRepository.findFirstByAccountIdOrderByCreatedAtDesc(accountId)
+        return findLatestMyApplication(accountId)
                 .orElseThrow(() -> new EntityNotFoundException("Bạn chưa gửi đơn đăng ký Creator nào"));
-        return creatorApplicationMapper.toResponse(application);
     }
 
     @Override
@@ -85,7 +102,11 @@ public class CreatorApplicationServiceImpl implements CreatorApplicationService 
 
     @Override
     @Transactional
-    public CreatorApplicationResponse reviewApplication(Long applicationId, Long adminAccountId, ReviewCreatorApplicationRequest request) {
+    public CreatorApplicationResponse reviewApplication(
+            Long applicationId,
+            Long adminAccountId,
+            ReviewCreatorApplicationRequest request
+    ) {
         CreatorApplication application = applicationRepository.findById(applicationId)
                 .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy đơn đăng ký Creator"));
 
@@ -96,37 +117,63 @@ public class CreatorApplicationServiceImpl implements CreatorApplicationService 
         application.setReviewedAt(LocalDateTime.now());
 
         if (Boolean.TRUE.equals(request.getApproved())) {
-            if (channelRepository.existsByHandleIgnoreCase(application.getDesiredHandle())) {
-                throw new IllegalStateException("Handle kênh đã bị đăng ký trước khi đơn này được duyệt");
+            String desiredName = trimToNull(application.getDesiredChannelName());
+            if (desiredName != null
+                    && profileRepository.existsByDisplayNameIgnoreCaseAndAccountIdNot(desiredName, application.getAccountId())) {
+                throw new IllegalStateException("Tên kênh đã được sử dụng bởi tài khoản khác");
             }
 
             application.setStatus(ApplicationStatus.APPROVED);
             application.setRejectionReason(null);
 
-            // 1. Tạo kênh chính thức cho Creator
-            CreatorChannel channel = CreatorChannel.builder()
-                    .accountId(application.getAccountId())
-                    .channelName(application.getDesiredChannelName())
-                    .handle(application.getDesiredHandle())
-                    .description(application.getChannelDescription())
-                    .followerCount(0L)
-                    .verificationStatus(ChannelStatus.APPROVED)
-                    .build();
-            channelRepository.save(channel);
-
-            // 2. Nâng quyền Account sang CREATOR
             Account account = accountRepository.findById(application.getAccountId())
                     .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy tài khoản nộp đơn"));
-            account.setRole(AccountRole.CREATOR); // Nếu role của bạn là Enum Role, đổi thành Role.CREATOR
-            accountRepository.save(account);
+            account.setRole(AccountRole.CREATOR);
+
+            Profile profile = profileRepository.findByAccountId(application.getAccountId())
+                    .orElseGet(() -> Profile.builder()
+                            .accountId(application.getAccountId())
+                            .displayName(desiredName != null ? desiredName : account.getUsername())
+                            .followerCount(0L)
+                            .followingCount(0L)
+                            .build());
+
+            if (desiredName != null) {
+                profile.setDisplayName(desiredName);
+            }
+            if (profile.getBio() == null && application.getChannelDescription() != null) {
+                profile.setBio(application.getChannelDescription());
+            }
+            if (profile.getSocialLinks() == null && application.getPortfolioLinks() != null) {
+                profile.setSocialLinks(application.getPortfolioLinks());
+            }
+            profileRepository.save(profile);
         } else {
-            if (request.getRejectionReason() == null || request.getRejectionReason().isBlank()) {
+            String reason = trimToNull(request.getRejectionReason());
+            if (reason == null) {
                 throw new IllegalArgumentException("Vui lòng nhập lý do từ chối đơn đăng ký");
             }
             application.setStatus(ApplicationStatus.REJECTED);
-            application.setRejectionReason(request.getRejectionReason().trim());
+            application.setRejectionReason(reason);
         }
 
         return creatorApplicationMapper.toResponse(applicationRepository.save(application));
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private String normalizeHandle(String rawHandle) {
+        String cleaned = trimToNull(rawHandle);
+        if (cleaned == null) {
+            return null;
+        }
+        String lower = cleaned.toLowerCase(Locale.ROOT);
+        return lower.startsWith("@") ? lower : "@" + lower;
     }
 }

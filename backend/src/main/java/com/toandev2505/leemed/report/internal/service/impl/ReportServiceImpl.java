@@ -43,7 +43,7 @@ public class ReportServiceImpl implements ReportService {
                 reporterId,
                 request.getTargetType(),
                 request.getTargetId(),
-                List.of(ReportStatus.PENDING, ReportStatus.REVIEWING)
+                List.of(ReportStatus.PENDING)
         );
         if (duplicated) {
             throw new IllegalStateException("Bạn đã gửi báo cáo cho đối tượng này và đang chờ xử lý");
@@ -77,7 +77,7 @@ public class ReportServiceImpl implements ReportService {
                 .findFirstByTargetTypeAndTargetIdAndStatusInOrderByCreatedAtDesc(
                         targetType,
                         targetId,
-                        List.of(ReportStatus.PENDING, ReportStatus.REVIEWING)
+                        List.of(ReportStatus.PENDING)
                 )
                 .orElseGet(() -> ReportTicket.builder()
                         .reporterId(reporterId)

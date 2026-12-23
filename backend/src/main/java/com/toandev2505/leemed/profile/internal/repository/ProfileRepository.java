@@ -19,6 +19,10 @@ public interface ProfileRepository extends JpaRepository<Profile, Long> {
     @EntityGraph(attributePaths = "favoriteGames")
     Optional<Profile> findByAccountId(Long accountId);
 
+    boolean existsByDisplayNameIgnoreCase(String displayName);
+
+    boolean existsByDisplayNameIgnoreCaseAndAccountIdNot(String displayName, Long accountId);
+
     @Modifying
     @Query("UPDATE Profile p SET p.followingCount = p.followingCount + 1 WHERE p.accountId = :accountId")
     void incrementFollowingCount(@Param("accountId") Long accountId);
