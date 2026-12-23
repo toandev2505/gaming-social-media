@@ -571,7 +571,7 @@ export function ProfileSettingsView() {
                         ý với Quy tắc dành cho Creator.
                       </p>
                       <Link
-                        href="/creator/apply"
+                        href="/creator-applications"
                         className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#c7f44a] px-4 py-2.5 text-xs font-bold text-[#101210] hover:bg-[#d4fa66]"
                       >
                         <ArrowUpRight className="h-4 w-4" /> Đăng ký làm Creator

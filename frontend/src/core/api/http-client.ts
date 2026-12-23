@@ -9,12 +9,57 @@ export class ApiError extends Error {
   }
 }
 
+function cleanToken(raw: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.replace(/^"+|"+$/g, "").trim();
+  return trimmed || null;
+}
+
+function resolveAccountIdFromStorage(): string | null {
+  if (typeof window === "undefined") return null;
+
+  const direct =
+    localStorage.getItem("leemed_account_id") ||
+    sessionStorage.getItem("leemed_account_id");
+  if (direct && direct.trim()) return direct.trim();
+
+  const rawSession =
+    localStorage.getItem("leemed_session") ||
+    sessionStorage.getItem("leemed_session");
+  if (!rawSession) return null;
+
+  try {
+    const parsed = JSON.parse(rawSession) as {
+      accountId?: string | number;
+      user?: { id?: string | number; accountId?: string | number };
+    };
+    const id =
+      parsed?.accountId ?? parsed?.user?.accountId ?? parsed?.user?.id ?? null;
+    return id != null ? String(id) : null;
+  } catch {
+    return null;
+  }
+}
+
 function getAuthHeaders(): Record<string, string> {
   if (typeof window === "undefined") return {};
-  const token =
+
+  const token = cleanToken(
     localStorage.getItem("leemed_access_token") ||
-    sessionStorage.getItem("leemed_access_token");
-  return token ? { Authorization: `Bearer ${token}` } : {};
+      sessionStorage.getItem("leemed_access_token")
+  );
+
+  const headers: Record<string, string> = {};
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const accountId = resolveAccountIdFromStorage();
+  if (accountId) {
+    headers["X-Account-Id"] = accountId;
+  }
+
+  return headers;
 }
 
 async function requestJson<TResponse>(
@@ -32,6 +77,10 @@ async function requestJson<TResponse>(
     credentials: "include",
     cache: "no-store",
   });
+
+  if (res.status === 204 || res.status === 205) {
+    return null as TResponse;
+  }
 
   const data = await res.json().catch(() => null);
 
