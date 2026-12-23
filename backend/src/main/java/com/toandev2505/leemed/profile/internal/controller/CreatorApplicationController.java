@@ -24,7 +24,6 @@ public class CreatorApplicationController {
 
     private final CreatorApplicationService applicationService;
 
-    // User nộp đơn đăng ký làm Creator
     @PostMapping
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<CreatorApplicationResponse> submitApplication(
@@ -35,26 +34,25 @@ public class CreatorApplicationController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    // User xem trạng thái đơn đăng ký gần nhất của mình
     @GetMapping("/me")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<CreatorApplicationResponse> getMyApplication(
             @AuthenticationPrincipal CustomUserDetails currentUser
     ) {
-        return ResponseEntity.ok(applicationService.getLatestMyApplication(currentUser.getId()));
+        return applicationService.findLatestMyApplication(currentUser.getId())
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
-    // Admin xem danh sách đơn đăng ký (lọc theo status nếu cần)
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Page<CreatorApplicationResponse>> getApplications(
             @RequestParam(required = false) ApplicationStatus status,
-            @PageableDefault(size = 10) Pageable pageable
+            @PageableDefault(size = 10, sort = "createdAt") Pageable pageable
     ) {
         return ResponseEntity.ok(applicationService.getApplications(status, pageable));
     }
 
-    // Admin duyệt hoặc từ chối đơn đăng ký
     @PatchMapping("/{applicationId}/review")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<CreatorApplicationResponse> reviewApplication(

@@ -18,39 +18,24 @@ import java.time.LocalDateTime;
 public class CreatorApplication extends BaseEntity {
 
     @Column(name = "account_id", nullable = false)
-    Long accountId; // Dùng Long để giữ ranh giới module với Account
+    Long accountId;
 
-    // --- Thông tin kênh dự kiến ---
     @Column(name = "desired_channel_name", nullable = false, length = 120)
     String desiredChannelName;
 
     @Column(name = "desired_handle", nullable = false, length = 60)
-    String desiredHandle; // Ví dụ: @leechienthan
+    String desiredHandle;
 
     @Column(name = "channel_description", length = 1000)
     String channelDescription;
 
-    @Column(name = "primary_game_category_id")
-    Long primaryGameCategoryId; // Thể loại game chính dự định làm nội dung
-
-    // --- Thông tin xác minh năng lực / danh tính ---
-    @Column(name = "full_name", nullable = false, length = 120)
-    String fullName;
-
-    @Column(name = "contact_phone", length = 20)
-    String contactPhone;
-
     @Column(name = "portfolio_links", columnDefinition = "TEXT")
-    String portfolioLinks; // Link kênh YouTube/TikTok/Facebook cũ để admin đánh giá
-
-    @Column(name = "reason_to_join", length = 1000)
-    String reasonToJoin; // Giới thiệu định hướng nội dung / livestream
+    String portfolioLinks;
 
     @Column(name = "agreed_to_terms", nullable = false)
     @Builder.Default
     boolean agreedToTerms = true;
 
-    // --- Thông tin xét duyệt của Admin ---
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     @Builder.Default

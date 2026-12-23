@@ -14,6 +14,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -25,31 +28,37 @@ public class ReportController {
     private final ReportService reportService;
 
     @PostMapping
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ReportTicketResponse> createReport(
+            Authentication authentication,
             @AuthenticationPrincipal Object principal,
             @Valid @RequestBody CreateReportRequest request
     ) {
-        Long accountId = requireAccountId(principal);
+        Long accountId = requireAccountId(principal, authentication);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(reportService.createReport(accountId, request));
     }
 
     @GetMapping("/me")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<Page<ReportTicketResponse>> getMyReports(
+            Authentication authentication,
             @AuthenticationPrincipal Object principal,
             Pageable pageable
     ) {
-        Long accountId = requireAccountId(principal);
+        Long accountId = requireAccountId(principal, authentication);
         return ResponseEntity.ok(reportService.getMyReports(accountId, pageable));
     }
 
     @GetMapping("/{reportId}")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ReportTicketResponse> getReportById(
             @PathVariable Long reportId,
+            Authentication authentication,
             @AuthenticationPrincipal Object principal
     ) {
-        Long accountId = requireAccountId(principal);
-        boolean isAdmin = hasAdminRole(principal);
+        Long accountId = requireAccountId(principal, authentication);
+        boolean isAdmin = hasAdminRole(authentication, principal);
         return ResponseEntity.ok(reportService.getReportById(reportId, accountId, isAdmin));
     }
 
@@ -73,25 +82,36 @@ public class ReportController {
         return ResponseEntity.ok(reportService.updateReportStatus(reportId, request));
     }
 
-    private Long requireAccountId(Object principal) {
+    private Long requireAccountId(Object principal, Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()
+                || authentication instanceof AnonymousAuthenticationToken) {
+            throw new AuthenticationCredentialsNotFoundException("Chưa xác thực người dùng");
+        }
         if (principal instanceof CustomUserDetails user) {
             return user.getId(); // đổi sang user.getAccountId() nếu getter của bạn tên vậy
         }
-        if (principal instanceof Long id) {
+        if (principal instanceof Long id && id > 0) {
             return id;
         }
-        if (principal instanceof String s && !s.isBlank()) {
+        if (principal instanceof String s && s.trim().matches("\\d+")) {
             return Long.parseLong(s.trim());
         }
-        throw new IllegalStateException("Chưa xác thực người dùng");
+        throw new AuthenticationCredentialsNotFoundException("Principal không hợp lệ");
     }
 
-    private boolean hasAdminRole(Object principal) {
-        if (principal instanceof CustomUserDetails user) {
-            user.getAuthorities();
+    private boolean hasAdminRole(Authentication authentication, Object principal) {
+        if (authentication != null && authentication.getAuthorities() != null) {
+            boolean matchAuth = authentication.getAuthorities().stream()
+                    .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ADMIN".equals(a.getAuthority()));
+            if (matchAuth) {
+                return true;
+            }
+        }
+        if (principal instanceof CustomUserDetails user && user.getAuthorities() != null) {
             return user.getAuthorities().stream()
                     .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ADMIN".equals(a.getAuthority()));
         }
         return false;
     }
 }
+
