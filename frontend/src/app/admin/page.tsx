@@ -52,6 +52,12 @@ function AdminDashboardContent() {
             Báo cáo vi phạm
           </Link>
           <Link
+            href="/admin/creator-applications"
+            className="h-9 px-3.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs inline-flex items-center"
+          >
+            Đơn Creator
+          </Link>
+          <Link
             href="/admin/game-categories"
             className="h-9 px-3.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs inline-flex items-center"
           >
